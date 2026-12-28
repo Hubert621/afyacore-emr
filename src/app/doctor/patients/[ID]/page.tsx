@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -29,7 +29,7 @@ const TABS: { id: TabKey; label: string }[] = [
   { id: 'timeline', label: 'Timeline' },
 ];
 
-export default function PatientChartPage() {
+function PatientChartInner() {
   const params = useParams<{ id: string }>();
   const patientId = params?.id ?? 'pat-0841';
 
@@ -464,5 +464,18 @@ export default function PatientChartPage() {
         </main>
       </div>
     </div>
+  );
+}
+export default function PatientChartPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="p-6 text-sm text-on-surface-subtle">
+          Loading patient chart...
+        </div>
+      }
+    >
+      <PatientChartInner />
+    </Suspense>
   );
 }
