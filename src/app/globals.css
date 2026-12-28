@@ -1,26 +1,45 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --color-primary: #0F766E;
+  --color-on-primary: #FFFFFF;
+  --color-primary-deep: #134E4A;
+  --color-on-primary-deep: #CCFBF1;
+  --color-primary-tint: #F0FDFA;
+  --color-on-primary-tint: #0F766E;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-surface: #FFFFFF;
+  --color-on-surface: #0F172A;
+  --color-surface-canvas: #F8FAFC;
+  --color-on-surface-canvas: #0F172A;
+  --color-surface-subtle: #F1F5F9;
+  --color-on-surface-subtle: #475569;
+  --color-on-surface-muted: #64748B;
+  --color-outline: #E2E8F0;
+  --color-outline-strong: #CBD5E1;
+
+  --color-critical: #E11D48;
+  --color-on-critical: #FFFFFF;
+  --color-critical-tint: #FFF1F2;
+  --color-on-critical-tint: #9F1239;
+
+  --color-warning: #B45309;
+  --color-on-warning: #FFFFFF;
+  --color-warning-tint: #FFFBEB;
+  --color-on-warning-tint: #92400E;
+
+  --color-success: #15803D;
+  --color-on-success: #FFFFFF;
+  --color-success-tint: #F0FDF4;
+  --color-on-success-tint: #166534;
+
+  --font-sans: var(--font-lato), "Lato", sans-serif;
+  --font-heading: var(--font-albert-sans), "Albert Sans", sans-serif;
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", monospace;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--color-surface-canvas);
+  color: var(--color-on-surface);
+  font-family: var(--font-sans);
 }
