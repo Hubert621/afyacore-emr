@@ -45,9 +45,9 @@ export default function TechAdminPage() {
   return (
     <div className="min-h-screen flex bg-surface-canvas text-on-surface">
       {/* Left Sidebar */}
-      <aside className="w-[240px] shrink-0 bg-surface border-r border-outline flex flex-col justify-between min-h-screen">
+      <aside className="w-60 shrink-0 bg-surface border-r border-outline flex flex-col justify-between min-h-screen">
         <div>
-          <div className="h-[60px] px-4 border-b border-outline flex items-center gap-2.5">
+          <div className="h-15 px-4 border-b border-outline flex items-center gap-2.5">
             <div className="w-7 h-7 rounded bg-primary flex items-center justify-center text-white font-bold">
               +
             </div>
@@ -120,7 +120,7 @@ export default function TechAdminPage() {
 
       {/* Main Column */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-[60px] bg-surface border-b border-outline px-6 flex items-center justify-between">
+        <header className="h-15 bg-surface border-b border-outline px-6 flex items-center justify-between">
           <div className="flex items-center gap-2 text-sm">
             <span className="text-on-surface-muted">System</span>
             <span className="text-on-surface-muted">/</span>
@@ -132,7 +132,7 @@ export default function TechAdminPage() {
           </div>
         </header>
 
-        <main className="p-6 max-w-[1440px] w-full mx-auto space-y-6">
+        <main className="p-6 max-w-360 w-full mx-auto space-y-6">
           {resetMsg && (
             <div className="p-3 rounded-lg bg-success-tint border border-success text-on-success-tint text-sm font-semibold">
               {resetMsg}
@@ -143,7 +143,7 @@ export default function TechAdminPage() {
             <div>
               <h1 className="font-heading text-2xl font-bold">Offline Sync & Storage</h1>
               <p className="text-sm text-on-surface-subtle">
-                Live record counts inside this browser's local Dexie.js database.
+                Live record counts inside this browser&apos;s local Dexie.js database.
               </p>
             </div>
             <button
