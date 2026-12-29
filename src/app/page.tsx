@@ -4,7 +4,8 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { ShieldCheck, Lock, User, ArrowRight, WifiOff } from 'lucide-react';
 import { ensureSeeded } from './lib/seed';
-import type { UserRole } from './lib/types';
+
+type UserRole = 'DOCTOR' | 'NURSE' | 'LAB_TECH' | 'HOSPITAL_ADMIN' | 'TECH_ADMIN';
 
 const ROLES: { id: UserRole; label: string; route: string }[] = [
   { id: 'DOCTOR', label: 'Doctor', route: '/doctor' },

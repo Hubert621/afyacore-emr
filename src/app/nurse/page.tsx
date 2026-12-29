@@ -1,89 +1,92 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ClipboardList,
+  Activity,
+  FlaskConical,
+  BarChart3,
+  Cpu,
+  UserPlus,
   Lock,
   LogOut,
   CheckCircle2,
-  Activity,
-  Save,
 } from 'lucide-react';
 import { db } from '../lib/db';
-import { ensureSeeded } from '../lib/seed';
 import { calculateNews2, getNews2RiskLevel } from '../lib/news2';
-import type { Patient, AvpuScore } from '../lib/types';
+import type { Patient } from '../lib/types';
 
 export default function NurseTriagePage() {
-  const [selectedPatientId, setSelectedPatientId] = useState('pat-0841');
-  const [tempC, setTempC] = useState('37.2');
-  const [systolicBp, setSystolicBp] = useState('118');
-  const [diastolicBp, setDiastolicBp] = useState('76');
-  const [heartRate, setHeartRate] = useState('84');
-  const [respRate, setRespRate] = useState('18');
-  const [spo2, setSpo2] = useState('98');
-  const [supplementalO2, setSupplementalO2] = useState(false);
-  const [avpu, setAvpu] = useState<AvpuScore>('A');
-  const [savedToast, setSavedToast] = useState(false);
-
-  useEffect(() => {
-    ensureSeeded().catch(console.error);
-  }, []);
-
   const patients = useLiveQuery(
-    () => db.patients.orderBy('latestNews2').reverse().toArray(),
+    () => db.patients.orderBy('id').reverse().toArray(),
     [],
     [] as Patient[]
   );
 
-  const liveNews2 = calculateNews2({
-    tempC: parseFloat(tempC) || 37,
-    systolicBp: parseInt(systolicBp, 10) || 120,
-    heartRate: parseInt(heartRate, 10) || 80,
-    respRate: parseInt(respRate, 10) || 16,
-    spo2: parseInt(spo2, 10) || 98,
-    supplementalO2,
-    avpu,
-  });
+  const [selectedId, setSelectedId] = useState<string>('');
+  const activePatient = patients.find((p) => p.id === selectedId) ?? patients[0];
 
-  const riskLevel = getNews2RiskLevel(liveNews2);
+  const [rr, setRr] = useState('18');
+  const [spo2, setSpo2] = useState('97');
+  const [onOxygen, setOnOxygen] = useState(false);
+  const [sbp, setSbp] = useState('120');
+  const [hr, setHr] = useState('78');
+  const [avpu, setAvpu] = useState<'A' | 'C' | 'V' | 'P' | 'U'>('A');
+  const [temp, setTemp] = useState('36.8');
+  const [savedMsg, setSavedMsg] = useState('');
+
+  const liveNews2 = calculateNews2({
+    rr: Number(rr) || 0,
+    spo2: Number(spo2) || 0,
+    supplementalO2: onOxygen,
+    systolicBp: Number(sbp) || 0,
+    heartRate: Number(hr) || 0,
+    avpu,
+    tempC: Number(temp) || 0,
+  });
+  const risk = getNews2RiskLevel(liveNews2);
 
   async function handleSaveVitals(e: React.FormEvent) {
     e.preventDefault();
-    const now = new Date().toISOString();
+    if (!activePatient) return;
 
     await db.vitals.add({
       id: `vit-${Date.now()}`,
-      patientId: selectedPatientId,
-      recordedAt: now,
-      recordedBy: 'Nurse A. Mukamana',
-      tempC: parseFloat(tempC) || 37,
-      systolicBp: parseInt(systolicBp, 10) || 120,
-      diastolicBp: parseInt(diastolicBp, 10) || 76,
-      heartRate: parseInt(heartRate, 10) || 80,
-      respRate: parseInt(respRate, 10) || 16,
-      spo2: parseInt(spo2, 10) || 98,
-      supplementalO2,
+      patientId: activePatient.id,
+      recordedAt: new Date().toISOString(),
+      recordedBy: 'Nurse Triage',
+      rr: Number(rr),
+      spo2: Number(spo2),
+      onOxygen,
+      sbp: Number(sbp),
+      hr: Number(hr),
       avpu,
-      news2Score: liveNews2,
-      syncStatus: 'PENDING',
+      temp: Number(temp),
+      news2: liveNews2,
     });
 
-    await db.patients.update(selectedPatientId, {
+    await db.patients.update(activePatient.id, {
       latestNews2: liveNews2,
-      updatedAt: now,
-      syncStatus: 'PENDING',
     });
 
-    setSavedToast(true);
-    setTimeout(() => setSavedToast(false), 3000);
+    await db.auditLogs.add({
+      id: `audit-${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      staffName: 'Nurse Triage',
+      actionType: 'VITALS_RECORDED',
+      patientMrn: activePatient.mrn,
+      reason: `Recorded vitals — NEWS2 ${liveNews2} (${risk.label})`,
+    });
+
+    setSavedMsg(`Saved vitals for ${activePatient.fullName} — NEWS2 ${liveNews2}`);
+    setTimeout(() => setSavedMsg(''), 3000);
   }
 
   return (
     <div className="min-h-screen flex bg-surface-canvas text-on-surface">
-      {/* Left Sidebar (240px) */}
+      {/* Sidebar */}
       <aside className="w-[240px] shrink-0 bg-surface border-r border-outline flex flex-col justify-between min-h-screen">
         <div>
           <div className="h-[60px] px-4 border-b border-outline flex items-center gap-2.5">
@@ -94,6 +97,13 @@ export default function NurseTriagePage() {
           </div>
 
           <nav className="py-3 flex flex-col gap-1 px-3">
+            <Link
+              href="/reception"
+              className="h-10 px-3 rounded-lg text-on-surface-subtle hover:bg-surface-subtle text-sm flex items-center gap-2.5"
+            >
+              <UserPlus className="w-4 h-4" />
+              Reception Desk
+            </Link>
             <Link
               href="/doctor"
               className="h-10 px-3 rounded-lg text-on-surface-subtle hover:bg-surface-subtle text-sm flex items-center gap-2.5"
@@ -112,7 +122,22 @@ export default function NurseTriagePage() {
               href="/lab"
               className="h-10 px-3 rounded-lg text-on-surface-subtle hover:bg-surface-subtle text-sm flex items-center gap-2.5"
             >
+              <FlaskConical className="w-4 h-4" />
               Lab Queue
+            </Link>
+            <Link
+              href="/admin"
+              className="h-10 px-3 rounded-lg text-on-surface-subtle hover:bg-surface-subtle text-sm flex items-center gap-2.5"
+            >
+              <BarChart3 className="w-4 h-4" />
+              Hospital Admin
+            </Link>
+            <Link
+              href="/tech-admin"
+              className="h-10 px-3 rounded-lg text-on-surface-subtle hover:bg-surface-subtle text-sm flex items-center gap-2.5"
+            >
+              <Cpu className="w-4 h-4" />
+              Tech Admin
             </Link>
           </nav>
         </div>
@@ -128,10 +153,10 @@ export default function NurseTriagePage() {
           <div className="p-2.5 rounded-lg bg-surface-canvas border border-outline flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-full bg-primary text-white flex items-center justify-center text-xs font-bold">
-                AM
+                NT
               </div>
               <div>
-                <p className="text-xs font-semibold">Nurse A. Mukamana</p>
+                <p className="text-xs font-semibold">Triage Station</p>
                 <p className="text-[11px] font-semibold text-primary">Nurse</p>
               </div>
             </div>
@@ -148,7 +173,7 @@ export default function NurseTriagePage() {
           <div className="flex items-center gap-2 text-sm">
             <span className="text-on-surface-muted">Nurse Workspace</span>
             <span className="text-on-surface-muted">/</span>
-            <span className="font-semibold">Triage & Bedside Vitals</span>
+            <span className="font-semibold">Triage & Live NEWS2 Entry</span>
           </div>
           <div className="h-8 px-3 rounded-full bg-success-tint border border-success text-on-success-tint flex items-center gap-2 text-xs font-semibold">
             <CheckCircle2 className="w-3.5 h-3.5" />
@@ -156,148 +181,155 @@ export default function NurseTriagePage() {
           </div>
         </header>
 
-        <main className="p-6 max-w-4xl w-full mx-auto space-y-5">
-          {savedToast && (
-            <div className="p-3 rounded-lg bg-success-tint border border-success text-on-success-tint text-sm font-semibold flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4" />
-              Vitals saved offline! NEWS2 score updated across Ward Board & Patient Chart.
+        <main className="p-6 max-w-[1440px] w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6">
+          {/* Patient Selector */}
+          <section className="lg:col-span-4 bg-surface border border-outline rounded-xl overflow-hidden h-fit">
+            <div className="px-4 py-3 bg-surface-subtle border-b border-outline text-xs font-bold">
+              Select Patient ({patients.length})
             </div>
-          )}
+            <div className="divide-y divide-outline">
+              {patients.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setSelectedId(p.id)}
+                  className={`w-full text-left p-4 transition ${
+                    activePatient?.id === p.id ? 'bg-primary-tint/50' : 'hover:bg-surface-subtle'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-xs font-semibold text-primary">{p.mrn}</span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-surface-subtle">
+                      NEWS2: {p.latestNews2}
+                    </span>
+                  </div>
+                  <p className="text-sm font-semibold mt-0.5">{p.fullName}</p>
+                  <p className="text-xs text-on-surface-subtle">
+                    {p.department} · {p.status}
+                  </p>
+                </button>
+              ))}
+              {patients.length === 0 && (
+                <p className="p-6 text-xs text-on-surface-muted text-center">
+                  No patients registered yet.
+                </p>
+              )}
+            </div>
+          </section>
 
-          <div className="bg-surface border border-outline rounded-xl p-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-outline pb-4">
+          {/* Vitals Grid */}
+          <section className="lg:col-span-8 bg-surface border border-outline rounded-xl p-6 space-y-5">
+            {savedMsg && (
+              <div className="p-3 rounded-lg bg-success-tint border border-success text-on-success-tint text-xs font-semibold">
+                {savedMsg}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h1 className="font-heading text-xl font-bold">Record Bedside Vitals</h1>
+                <h1 className="font-heading text-lg font-bold">
+                  {activePatient ? activePatient.fullName : 'Select a patient'}
+                </h1>
                 <p className="text-xs text-on-surface-subtle">
-                  NEWS2 updates automatically as you type.
+                  {activePatient
+                    ? `${activePatient.mrn} · ${activePatient.department}`
+                    : 'Register a patient at Reception to record triage vitals.'}
                 </p>
               </div>
               <div
-                className={`px-4 py-2 rounded-xl border font-mono text-sm font-bold tabular-nums ${
-                  riskLevel === 'HIGH'
-                    ? 'bg-critical text-white border-critical'
-                    : riskLevel === 'MEDIUM'
-                    ? 'bg-warning-tint border-warning text-on-warning-tint'
-                    : 'bg-success-tint border-success text-on-success-tint'
+                className={`px-4 py-2 rounded-xl text-right ${
+                  risk.color === 'critical'
+                    ? 'bg-critical-tint text-critical'
+                    : risk.color === 'warning'
+                      ? 'bg-warning-tint text-warning'
+                      : 'bg-success-tint text-on-success-tint'
                 }`}
               >
-                LIVE NEWS2: {liveNews2} ({riskLevel})
+                <p className="text-[10px] font-bold uppercase">Live NEWS2</p>
+                <p className="font-mono text-2xl font-bold leading-none">{liveNews2}</p>
               </div>
             </div>
 
-            <form onSubmit={handleSaveVitals} className="space-y-5">
-              <label className="block space-y-1.5">
-                <span className="text-xs font-semibold">Select Patient</span>
+            <form onSubmit={handleSaveVitals} className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-sm">
+              <div>
+                <label className="block text-xs font-semibold mb-1">Resp Rate (/min)</label>
+                <input
+                  type="number"
+                  value={rr}
+                  onChange={(e) => setRr(e.target.value)}
+                  className="w-full h-11 px-3 rounded-lg border border-outline bg-surface-canvas font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">SpO2 (%)</label>
+                <input
+                  type="number"
+                  value={spo2}
+                  onChange={(e) => setSpo2(e.target.value)}
+                  className="w-full h-11 px-3 rounded-lg border border-outline bg-surface-canvas font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Systolic BP (mmHg)</label>
+                <input
+                  type="number"
+                  value={sbp}
+                  onChange={(e) => setSbp(e.target.value)}
+                  className="w-full h-11 px-3 rounded-lg border border-outline bg-surface-canvas font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Heart Rate (bpm)</label>
+                <input
+                  type="number"
+                  value={hr}
+                  onChange={(e) => setHr(e.target.value)}
+                  className="w-full h-11 px-3 rounded-lg border border-outline bg-surface-canvas font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Temp (°C)</label>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={temp}
+                  onChange={(e) => setTemp(e.target.value)}
+                  className="w-full h-11 px-3 rounded-lg border border-outline bg-surface-canvas font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">AVPU</label>
                 <select
-                  value={selectedPatientId}
-                  onChange={(e) => setSelectedPatientId(e.target.value)}
-                  className="w-full h-11 px-3 rounded-lg border border-outline-strong bg-surface text-sm"
+                  value={avpu}
+                  onChange={(e) => setAvpu(e.target.value as 'A' | 'C' | 'V' | 'P' | 'U')}
+                  className="w-full h-11 px-3 rounded-lg border border-outline bg-surface-canvas font-semibold"
                 >
-                  {patients.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.wardBed} — {p.fullName} ({p.mrn}) · Current NEWS2: {p.latestNews2}
-                    </option>
-                  ))}
+                  <option value="A">A — Alert</option>
+                  <option value="C">C — Confusion</option>
+                  <option value="V">V — Voice</option>
+                  <option value="P">P — Pain</option>
+                  <option value="U">U — Unresponsive</option>
                 </select>
+              </div>
+
+              <label className="col-span-full flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={onOxygen}
+                  onChange={(e) => setOnOxygen(e.target.checked)}
+                />
+                Patient on supplemental Oxygen (+2 NEWS2)
               </label>
-
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                <label className="space-y-1">
-                  <span className="text-xs font-semibold">Temp (°C)</span>
-                  <input
-                    type="number"
-                    step="0.1"
-                    value={tempC}
-                    onChange={(e) => setTempC(e.target.value)}
-                    className="w-full h-11 px-3 rounded-lg border border-outline-strong font-mono text-sm tabular-nums"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="text-xs font-semibold">Systolic BP (mmHg)</span>
-                  <input
-                    type="number"
-                    value={systolicBp}
-                    onChange={(e) => setSystolicBp(e.target.value)}
-                    className="w-full h-11 px-3 rounded-lg border border-outline-strong font-mono text-sm tabular-nums"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="text-xs font-semibold">Diastolic BP (mmHg)</span>
-                  <input
-                    type="number"
-                    value={diastolicBp}
-                    onChange={(e) => setDiastolicBp(e.target.value)}
-                    className="w-full h-11 px-3 rounded-lg border border-outline-strong font-mono text-sm tabular-nums"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="text-xs font-semibold">Heart Rate (bpm)</span>
-                  <input
-                    type="number"
-                    value={heartRate}
-                    onChange={(e) => setHeartRate(e.target.value)}
-                    className="w-full h-11 px-3 rounded-lg border border-outline-strong font-mono text-sm tabular-nums"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="text-xs font-semibold">Resp Rate (/min)</span>
-                  <input
-                    type="number"
-                    value={respRate}
-                    onChange={(e) => setRespRate(e.target.value)}
-                    className="w-full h-11 px-3 rounded-lg border border-outline-strong font-mono text-sm tabular-nums"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="text-xs font-semibold">SpO₂ (%)</span>
-                  <input
-                    type="number"
-                    value={spo2}
-                    onChange={(e) => setSpo2(e.target.value)}
-                    className="w-full h-11 px-3 rounded-lg border border-outline-strong font-mono text-sm tabular-nums"
-                  />
-                </label>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-6">
-                <label className="flex items-center gap-2 text-sm font-semibold">
-                  <input
-                    type="checkbox"
-                    checked={supplementalO2}
-                    onChange={(e) => setSupplementalO2(e.target.checked)}
-                    className="rounded border-outline-strong text-primary"
-                  />
-                  Supplemental O₂ (+2 NEWS2)
-                </label>
-
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold">AVPU:</span>
-                  {(['A', 'C', 'V', 'P', 'U'] as const).map((code) => (
-                    <button
-                      key={code}
-                      type="button"
-                      onClick={() => setAvpu(code)}
-                      className={`w-9 h-9 rounded-lg text-xs font-bold border ${
-                        avpu === code
-                          ? 'bg-primary text-white border-primary'
-                          : 'bg-surface border-outline text-on-surface-subtle'
-                      }`}
-                    >
-                      {code}
-                    </button>
-                  ))}
-                </div>
-              </div>
 
               <button
                 type="submit"
-                className="w-full h-11 rounded-lg bg-primary text-white font-semibold text-sm flex items-center justify-center gap-2 hover:bg-primary-deep transition-colors"
+                disabled={!activePatient}
+                className="col-span-full h-11 rounded-lg bg-primary text-white font-semibold disabled:opacity-50"
               >
-                <Save className="w-4 h-4" />
-                Save Vitals & Update NEWS2
+                Save Vitals to Chart
               </button>
             </form>
-          </div>
+          </section>
         </main>
       </div>
     </div>

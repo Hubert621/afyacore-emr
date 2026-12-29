@@ -3,25 +3,35 @@ import type {
   Patient,
   VitalObservation,
   LabOrder,
-  SyncQueueItem,
   AuditLogEntry,
+  SyncQueueItem,
+  StaffMember,
 } from './types';
 
-export class AfyaCoreDB extends Dexie {
+class AfyaCoreDB extends Dexie {
   patients!: Table<Patient, string>;
   vitals!: Table<VitalObservation, string>;
   labOrders!: Table<LabOrder, string>;
-  syncQueue!: Table<SyncQueueItem, string>;
   auditLogs!: Table<AuditLogEntry, string>;
+  syncQueue!: Table<SyncQueueItem, string>;
+  staff!: Table<StaffMember, string>;
 
   constructor() {
     super('AfyaCoreEMR');
     this.version(1).stores({
-      patients: 'id, mrn, wardBed, latestNews2, syncStatus',
-      vitals: 'id, patientId, recordedAt, news2Score, syncStatus',
-      labOrders: 'id, accessionId, patientId, division, priority, status, syncStatus',
-      syncQueue: 'id, entityType, entityId, queuedAt',
-      auditLogs: 'id, timestamp, actionType, patientMrn',
+      patients: 'id, mrn, ward, latestNews2',
+      vitals: 'id, patientId, recordedAt',
+      labOrders: 'id, patientId, division, status, orderedAt',
+      auditLogs: 'id, timestamp, actionType',
+      syncQueue: 'id, synced, createdAt',
+    });
+    this.version(2).stores({
+      patients: 'id, mrn, department, status, latestNews2',
+      vitals: 'id, patientId, recordedAt',
+      labOrders: 'id, patientId, division, status, orderedAt',
+      auditLogs: 'id, timestamp, actionType',
+      syncQueue: 'id, synced, createdAt',
+      staff: 'id, email, role, department',
     });
   }
 }

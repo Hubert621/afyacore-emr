@@ -1,34 +1,70 @@
-export type UserRole =
+export type Role =
   | 'DOCTOR'
   | 'NURSE'
   | 'LAB_TECH'
+  | 'RECEPTIONIST'
   | 'HOSPITAL_ADMIN'
   | 'TECH_ADMIN';
 
-// Strictly 4 Beilton Simulation Lab divisions (no imaging)
-export type LabDivision =
-  | 'BIOCHEMISTRY'
-  | 'HEMATOLOGY'
-  | 'PATHOLOGY'
-  | 'MICROBIOLOGY';
+export type Department =
+  | 'Internal Medicine'
+  | 'Pediatrics'
+  | 'Surgery'
+  | 'Neurology'
+  | 'Oncology'
+  | 'Dermatology'
+  | 'Emergency / Triage'
+  | 'OB/GYN';
 
-export type OrderPriority = 'ROUTINE' | 'URGENT' | 'STAT';
-export type SyncStatus = 'SYNCED' | 'PENDING' | 'CONFLICT';
-export type AvpuScore = 'A' | 'C' | 'V' | 'P' | 'U';
+export const DEPARTMENTS: Department[] = [
+  'Internal Medicine',
+  'Pediatrics',
+  'Surgery',
+  'Neurology',
+  'Oncology',
+  'Dermatology',
+  'Emergency / Triage',
+  'OB/GYN',
+];
+
+export type PatientStatus = 'WAITING' | 'ADMITTED' | 'DISCHARGED';
+
+export interface AllergyItem {
+  substance: string;
+  reaction?: string;
+  severity: 'HIGH' | 'MODERATE' | 'LOW';
+}
+
+export interface StaffMember {
+  id: string;
+  fullName: string;
+  email: string;
+  role: Role;
+  department?: Department;
+  pin: string;
+  password: string;
+  createdAt: string;
+}
 
 export interface Patient {
-  id: string; // UUID
-  mrn: string; // e.g., MRN-2026-0841
+  id: string;
+  mrn: string;
   fullName: string;
   age: number;
   sex: 'M' | 'F';
-  wardBed: string; // e.g., ER-02
-  attendingDoctor: string;
-  workingDiagnosis: string;
-  allergies: { substance: string; reaction: string; severity: 'MILD' | 'SEVERE' }[];
+  phone?: string;
+  bed: string;
+  ward: string;
+  wardBed?: string;
+  department: Department;
+  status: PatientStatus;
+  assignedDoctorName?: string;
+  attendingDoctor?: string;
+  workingDiagnosis?: string;
+  chiefComplaint: string;
+  allergies: AllergyItem[];
   latestNews2: number;
-  updatedAt: string;
-  syncStatus: SyncStatus;
+  registeredAt: string;
 }
 
 export interface VitalObservation {
@@ -36,55 +72,52 @@ export interface VitalObservation {
   patientId: string;
   recordedAt: string;
   recordedBy: string;
-  tempC: number;
-  systolicBp: number;
-  diastolicBp: number;
-  heartRate: number;
-  respRate: number;
+  rr: number;
   spo2: number;
-  supplementalO2: boolean;
-  o2FlowLpm?: number;
-  avpu: AvpuScore;
-  bloodGlucoseMmol?: number;
-  painScore?: number;
-  news2Score: number;
-  syncStatus: SyncStatus;
+  onOxygen: boolean;
+  sbp: number;
+  hr: number;
+  avpu: 'A' | 'C' | 'V' | 'P' | 'U';
+  temp: number;
+  news2: number;
 }
+
+export type VitalRecord = VitalObservation;
+
+export type LabDivision = 'BIOCHEMISTRY' | 'HEMATOLOGY' | 'PATHOLOGY' | 'MICROBIOLOGY';
+export type LabStatus = 'ORDERED' | 'IN_PROGRESS' | 'RELEASED' | 'REJECTED';
 
 export interface LabOrder {
   id: string;
-  accessionId: string; // e.g., ACC-2026-0412
+  accession: string;
   patientId: string;
   division: LabDivision;
   testName: string;
-  specimenTube: string; // e.g., Gold (SST), Purple (EDTA)
-  anatomicalSite?: string; // Required for Pathology biopsies
-  priority: OrderPriority;
-  clinicalIndication: string;
-  status: 'ORDERED' | 'IN_PROGRESS' | 'PENDING_VERIFY' | 'RELEASED' | 'REJECTED';
-  rejectionReason?: 'Hemolyzed' | 'Clotted' | 'QNS' | 'Unlabeled';
+  tubeType: string;
+  priority: 'STAT' | 'URGENT' | 'ROUTINE';
+  indication: string;
+  status: LabStatus;
   orderedBy: string;
   orderedAt: string;
-  syncStatus: SyncStatus;
-}
-
-export interface SyncQueueItem {
-  id: string;
-  entityType: 'patient' | 'vital' | 'lab_order' | 'audit_log';
-  entityId: string;
-  operation: 'CREATE' | 'UPDATE';
-  payload: unknown;
-  terminalId: string;
-  queuedAt: string;
-  retries: number;
+  resultValue?: string;
+  verifiedBy?: string;
+  verifiedAt?: string;
+  rejectReason?: string;
 }
 
 export interface AuditLogEntry {
   id: string;
   timestamp: string;
   staffName: string;
-  role: UserRole;
-  actionType: 'CDS_OVERRIDE' | 'SAMPLE_REJECTED' | 'ROLE_CHANGED' | 'CRITICAL_CALLBACK';
+  actionType: string;
   patientMrn?: string;
   reason: string;
+}
+
+export interface SyncQueueItem {
+  id: string;
+  entity: string;
+  action: string;
+  createdAt: string;
+  synced: boolean;
 }

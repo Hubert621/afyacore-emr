@@ -1,22 +1,20 @@
-import type { AvpuScore } from './types';
-
 export interface News2Input {
-  respRate: number;
+  rr: number;
   spo2: number;
   supplementalO2: boolean;
-  tempC: number;
   systolicBp: number;
   heartRate: number;
-  avpu: AvpuScore;
+  avpu: 'A' | 'C' | 'V' | 'P' | 'U';
+  tempC: number;
 }
 
 export function calculateNews2(v: News2Input): number {
   let score = 0;
 
   // Respiration Rate
-  if (v.respRate <= 8 || v.respRate >= 25) score += 3;
-  else if (v.respRate >= 21) score += 2;
-  else if (v.respRate <= 11) score += 1;
+  if (v.rr <= 8 || v.rr >= 25) score += 3;
+  else if (v.rr >= 21) score += 2;
+  else if (v.rr <= 11) score += 1;
 
   // SpO2 (Scale 1)
   if (v.spo2 <= 91) score += 3;
@@ -36,7 +34,7 @@ export function calculateNews2(v: News2Input): number {
   else if (v.heartRate >= 111) score += 2;
   else if (v.heartRate <= 50 || v.heartRate >= 91) score += 1;
 
-  // Consciousness (AVPU / ACVPU)
+  // Consciousness (ACVPU)
   if (v.avpu !== 'A') score += 3;
 
   // Temperature (°C)
@@ -47,8 +45,11 @@ export function calculateNews2(v: News2Input): number {
   return score;
 }
 
-export function getNews2RiskLevel(score: number): 'LOW' | 'MEDIUM' | 'HIGH' {
-  if (score >= 7) return 'HIGH';
-  if (score >= 5) return 'MEDIUM';
-  return 'LOW';
+export function getNews2RiskLevel(score: number): {
+  label: string;
+  color: 'critical' | 'warning' | 'success';
+} {
+  if (score >= 7) return { label: 'HIGH (Critical)', color: 'critical' };
+  if (score >= 5) return { label: 'MEDIUM (Urgent)', color: 'warning' };
+  return { label: 'LOW (Routine)', color: 'success' };
 }
