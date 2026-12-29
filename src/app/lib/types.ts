@@ -121,3 +121,20 @@ export interface SyncQueueItem {
   createdAt: string;
   synced: boolean;
 }
+export interface Hospital {
+  id: string;
+  name: string;
+  createdAt: string;
+}
+
+export interface StaffMember {
+  id: string;
+  fullName: string;
+  email: string;
+  role: Role;
+  department?: Department;
+  hospital: string;
+  pin: string;
+  password: string;
+  createdAt: string;
+}

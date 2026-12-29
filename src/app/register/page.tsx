@@ -3,16 +3,21 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { UserPlus, ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { UserPlus, ArrowLeft, CheckCircle2, Building2 } from 'lucide-react';
 import { db } from '../lib/db';
 import { DEPARTMENTS, type Department, type Role } from '../lib/types';
 
 export default function RegisterStaffPage() {
   const router = useRouter();
+  const hospitals = useLiveQuery(() => db.hospitals.orderBy('name').toArray(), [], []);
+
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<Role>('DOCTOR');
   const [department, setDepartment] = useState<Department>('Internal Medicine');
+  const [selectedHospital, setSelectedHospital] = useState('__NEW__');
+  const [customHospital, setCustomHospital] = useState('');
   const [pin, setPin] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -22,8 +27,15 @@ export default function RegisterStaffPage() {
     e.preventDefault();
     setError('');
 
+    const hospitalName =
+      selectedHospital === '__NEW__' ? customHospital.trim() : selectedHospital;
+
     if (!fullName.trim() || !email.trim() || !password.trim()) {
       setError('Please fill in your name, email, and password.');
+      return;
+    }
+    if (!hospitalName) {
+      setError('Please select or type your hospital name.');
       return;
     }
     if (!/^\d{4}$/.test(pin)) {
@@ -37,12 +49,26 @@ export default function RegisterStaffPage() {
       return;
     }
 
+    // Save hospital to the hospitals table if it doesn't exist yet
+    const existingHospital = await db.hospitals
+      .where('name')
+      .equalsIgnoreCase(hospitalName)
+      .first();
+    if (!existingHospital) {
+      await db.hospitals.add({
+        id: `hosp-${Date.now()}`,
+        name: hospitalName,
+        createdAt: new Date().toISOString(),
+      });
+    }
+
     await db.staff.add({
       id: `staff-${Date.now()}`,
       fullName: fullName.trim(),
       email: email.trim().toLowerCase(),
       role,
       department: role === 'DOCTOR' || role === 'NURSE' ? department : undefined,
+      hospital: hospitalName,
       pin,
       password,
       createdAt: new Date().toISOString(),
@@ -53,10 +79,13 @@ export default function RegisterStaffPage() {
       timestamp: new Date().toISOString(),
       staffName: fullName.trim(),
       actionType: 'STAFF_REGISTERED',
-      reason: `Registered as ${role}${role === 'DOCTOR' || role === 'NURSE' ? ` (${department})` : ''}`,
+      reason: `Registered as ${role} at ${hospitalName}${
+        role === 'DOCTOR' || role === 'NURSE' ? ` (${department})` : ''
+      }`,
     });
 
-    setSuccess(`Account created for ${fullName.trim()}! Redirecting to sign in...`);
+    localStorage.setItem('afyacore_active_hospital', hospitalName);
+    setSuccess(`Account created for ${fullName.trim()} at ${hospitalName}! Redirecting...`);
     setTimeout(() => router.push('/'), 1200);
   }
 
@@ -79,10 +108,10 @@ export default function RegisterStaffPage() {
         <div>
           <h1 className="font-heading text-xl font-bold flex items-center gap-2">
             <UserPlus className="w-5 h-5 text-primary" />
-            Register Staff Account
+            Create Staff Account
           </h1>
           <p className="text-xs text-on-surface-subtle mt-1">
-            Create an offline-first profile for Doctors, Nurses, Receptionists, Lab Techs, or Admins.
+            Accounts are stored in this browser's local Dexie.js database.
           </p>
         </div>
 
@@ -103,7 +132,7 @@ export default function RegisterStaffPage() {
             <label className="block text-xs font-semibold mb-1">Full Name</label>
             <input
               type="text"
-              placeholder="e.g., Dr. Alice Uwimana"
+              placeholder="e.g., Dr. Jane Doe"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               className="w-full h-10 px-3 rounded-lg border border-outline bg-surface-canvas text-sm"
@@ -114,11 +143,39 @@ export default function RegisterStaffPage() {
             <label className="block text-xs font-semibold mb-1">Email / Staff ID</label>
             <input
               type="email"
-              placeholder="e.g., a.uwimana@kibagabaga.rw"
+              placeholder="e.g., staff@hospital.org"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="w-full h-10 px-3 rounded-lg border border-outline bg-surface-canvas text-sm"
             />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold mb-1 flex items-center gap-1.5">
+              <Building2 className="w-3.5 h-3.5 text-primary" />
+              Hospital / Facility
+            </label>
+            <select
+              value={selectedHospital}
+              onChange={(e) => setSelectedHospital(e.target.value)}
+              className="w-full h-10 px-3 rounded-lg border border-outline bg-surface-canvas text-sm"
+            >
+              {hospitals.map((h) => (
+                <option key={h.id} value={h.name}>
+                  {h.name}
+                </option>
+              ))}
+              <option value="__NEW__">+ Add / type a different hospital</option>
+            </select>
+            {selectedHospital === '__NEW__' && (
+              <input
+                type="text"
+                placeholder="Type hospital name (e.g., Central Medical Center)"
+                value={customHospital}
+                onChange={(e) => setCustomHospital(e.target.value)}
+                className="w-full h-10 px-3 rounded-lg border border-outline bg-surface-canvas text-sm mt-2"
+              />
+            )}
           </div>
 
           <div>
