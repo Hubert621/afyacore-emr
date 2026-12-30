@@ -138,3 +138,47 @@ export interface StaffMember {
   password: string;
   createdAt: string;
 }
+export interface ClinicalNote {
+  id: string;
+  patientId: string;
+  history: string;
+  medicalHistory: string;
+  familyHistory: string;
+  diagnosis: string;
+  finalDiagnosis: string;
+  managementPlan: string;
+  medications: string;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface CommentEntry {
+  id: string;
+  patientId: string;
+  role: Role;
+  authorName: string;
+  text: string;
+  createdAt: string;
+}
+export interface ClinicalNote {
+  id: string;
+  patientId: string;
+  history: string;
+  medicalHistory: string;
+  familyHistory: string;
+  diagnosis: string;
+  finalDiagnosis: string;
+  managementPlan: string;
+  medications: string;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface CommentEntry {
+  id: string;
+  patientId: string;
+  role: Role;
+  authorName: string;
+  text: string;
+  createdAt: string;
+}

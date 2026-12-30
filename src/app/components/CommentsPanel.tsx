@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { MessageSquare, Send } from 'lucide-react';
 import { db } from '../lib/db';
-import type { Role } from '../lib/types';
+import type { CommentEntry, Role } from '../lib/types';
 
 export default function CommentsPanel({
   patientId,
@@ -23,9 +23,9 @@ export default function CommentsPanel({
     () =>
       patientId
         ? db.comments.where('patientId').equals(patientId).reverse().sortBy('createdAt')
-        : Promise.resolve([]),
+        : Promise.resolve([] as CommentEntry[]),
     [patientId],
-    []
+    [] as CommentEntry[]
   );
 
   async function handleAdd(e: React.FormEvent) {
@@ -68,7 +68,7 @@ export default function CommentsPanel({
         </form>
 
         <div className="divide-y divide-outline">
-          {comments.map((c) => (
+          {comments.map((c: CommentEntry) => (
             <div key={c.id} className="py-2.5 text-xs space-y-0.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold">

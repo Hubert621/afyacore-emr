@@ -7,6 +7,8 @@ import type {
   SyncQueueItem,
   StaffMember,
   Hospital,
+  ClinicalNote,
+  CommentEntry,
 } from './types';
 
 class AfyaCoreDB extends Dexie {
@@ -17,6 +19,8 @@ class AfyaCoreDB extends Dexie {
   syncQueue!: Table<SyncQueueItem, string>;
   staff!: Table<StaffMember, string>;
   hospitals!: Table<Hospital, string>;
+  clinicalNotes!: Table<ClinicalNote, string>;
+  comments!: Table<CommentEntry, string>;
 
   constructor() {
     super('AfyaCoreEMR');
@@ -43,6 +47,17 @@ class AfyaCoreDB extends Dexie {
       syncQueue: 'id, synced, createdAt',
       staff: 'id, email, role, department, hospital',
       hospitals: 'id, name',
+    });
+    this.version(4).stores({
+      patients: 'id, mrn, department, status, latestNews2, registeredAt',
+      vitals: 'id, patientId, recordedAt',
+      labOrders: 'id, patientId, division, status, orderedAt',
+      auditLogs: 'id, timestamp, actionType',
+      syncQueue: 'id, synced, createdAt',
+      staff: 'id, email, role, department, hospital',
+      hospitals: 'id, name',
+      clinicalNotes: 'id, patientId, updatedAt',
+      comments: 'id, patientId, role, createdAt',
     });
   }
 }

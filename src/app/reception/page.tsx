@@ -232,7 +232,7 @@ export default function ReceptionPage() {
 
                 <div>
                   <label className="block text-xs font-semibold mb-1">Chief Complaint *</label>
-                 <input
+                  <input
                     type="text"
                     required
                     placeholder="e.g., Persistent headache and blurred vision"
@@ -240,3 +240,104 @@ export default function ReceptionPage() {
                     onChange={(e) => setChiefComplaint(e.target.value)}
                     className="w-full h-10 px-3 rounded-lg border border-outline bg-surface-canvas"
                   />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    Known Allergies (comma-separated)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g., Penicillin, Sulfa"
+                    value={allergiesText}
+                    onChange={(e) => setAllergiesText(e.target.value)}
+                    className="w-full h-10 px-3 rounded-lg border border-outline bg-surface-canvas"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full h-10 rounded-lg bg-primary text-white font-semibold hover:opacity-95"
+                >
+                  Register & Send to Department Queue
+                </button>
+              </form>
+            </section>
+
+            {/* Department + Date Waiting Queue */}
+            <section className="lg:col-span-7 bg-surface border border-outline rounded-xl overflow-hidden flex flex-col">
+              <div className="px-4 py-3 bg-surface-subtle border-b border-outline flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-xs font-bold">
+                  Registered Patients ({visiblePatients.length})
+                </h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={filterDept}
+                    onChange={(e) => setFilterDept(e.target.value)}
+                    className="h-8 px-2.5 rounded-lg border border-outline bg-surface text-xs"
+                  >
+                    <option value="ALL">All Departments</option>
+                    {DEPARTMENTS.map((dept) => (
+                      <option key={dept} value={dept}>
+                        {dept}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="date"
+                    value={filterDate}
+                    onChange={(e) => setFilterDate(e.target.value)}
+                    className="h-8 px-2.5 rounded-lg border border-outline bg-surface text-xs"
+                  />
+                  {filterDate && (
+                    <button
+                      type="button"
+                      onClick={() => setFilterDate('')}
+                      className="h-8 px-2 rounded-lg border border-outline bg-surface text-xs text-on-surface-subtle"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="divide-y divide-outline">
+                {visiblePatients.map((p) => (
+                  <div key={p.id} className="p-4 flex items-center justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs font-semibold text-primary">
+                          {p.mrn}
+                        </span>
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-warning-tint text-warning">
+                          {p.status}
+                        </span>
+                        <span className="text-[10px] font-mono text-on-surface-muted">
+                          {p.registeredAt.slice(0, 10)}
+                        </span>
+                      </div>
+                      <p className="font-semibold text-sm mt-0.5">
+                        {p.fullName} · {p.age}{p.sex}
+                      </p>
+                      <p className="text-xs text-on-surface-subtle">{p.chiefComplaint}</p>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-xs font-semibold bg-surface-subtle border border-outline px-2.5 py-1 rounded-lg">
+                        {p.department}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+                {visiblePatients.length === 0 && (
+                  <p className="p-8 text-xs text-on-surface-muted text-center">
+                    No patients match the selected filters.
+                  </p>
+                )}
+              </div>
+            </section>
+          </main>
+        </div>
+      </div>
+    </RoleGuard>
+  );
+}
