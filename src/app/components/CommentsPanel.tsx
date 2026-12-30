@@ -91,6 +91,6 @@ export default function CommentsPanel({
           )}
         </div>
       </div>
-    </section>git mv src/app/components/Commentspanel.tsx src/app/components/CommentsPanel.tsx
+    </section>
   );
 }

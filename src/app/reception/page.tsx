@@ -232,7 +232,11 @@ export default function ReceptionPage() {
 
                 <div>
                   <label className="block text-xs font-semibold mb-1">Chief Complaint *</label>
-                  <input
+                 <input
                     type="text"
                     required
-                    placeholder="e.g
+                    placeholder="e.g., Persistent headache and blurred vision"
+                    value={chiefComplaint}
+                    onChange={(e) => setChiefComplaint(e.target.value)}
+                    className="w-full h-10 px-3 rounded-lg border border-outline bg-surface-canvas"
+                  />
