@@ -335,3 +335,40 @@ export default function NurseTriagePage() {
     </div>
   );
 }
+const [filterDept, setFilterDept] = useState('ALL');
+  const [filterDate, setFilterDate] = useState(''); // YYYY-MM-DD
+
+  const filtered = patients.filter((p) => {
+    const matchDept = filterDept === 'ALL' || p.department === filterDept;
+    const matchDate = !filterDate || p.registeredAt.slice(0, 10) === filterDate;
+    return matchDept && matchDate;
+  });
+  <div className="flex flex-wrap items-center gap-2">
+  <select
+    value={filterDept}
+    onChange={(e) => setFilterDept(e.target.value)}
+    className="h-9 px-3 rounded-lg border border-outline bg-surface text-xs"
+  >
+    <option value="ALL">All Departments</option>
+    {DEPARTMENTS.map((d) => (
+      <option key={d} value={d}>{d}</option>
+    ))}
+  </select>
+
+  <input
+    type="date"
+    value={filterDate}
+    onChange={(e) => setFilterDate(e.target.value)}
+    className="h-9 px-3 rounded-lg border border-outline bg-surface text-xs"
+  />
+
+  {filterDate && (
+    <button
+      type="button"
+      onClick={() => setFilterDate('')}
+      className="h-9 px-2.5 rounded-lg border border-outline text-xs text-on-surface-subtle"
+    >
+      Clear Date
+    </button>
+  )}
+</div>
