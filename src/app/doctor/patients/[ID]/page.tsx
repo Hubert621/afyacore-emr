@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, Suspense } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -11,12 +11,16 @@ import {
   Activity,
   CheckCircle2,
   ClipboardList,
+  FileText,
 } from 'lucide-react';
 import { db } from '../../../lib/db';
 import LabOrderEntryModal from '../../../components/LabOrderEntryModal';
+import RoleGuard, { getActiveUser } from '../../../components/RoleGuard';
+import CommentsPanel from '../../../components/CommentsPanel';
 import type { LabOrder, VitalObservation } from '../../../lib/types';
 
 function PatientChartInner() {
+  const user = getActiveUser();
   const params = useParams<{ ID?: string; id?: string }>();
   const patientId = params?.ID ?? params?.id ?? '';
 
@@ -45,13 +49,79 @@ function PatientChartInner() {
     [] as LabOrder[]
   );
 
+  const existingNote = useLiveQuery(
+    () =>
+      patientId
+        ? db.clinicalNotes.where('patientId').equals(patientId).first()
+        : undefined,
+    [patientId]
+  );
+
+  const [history, setHistory] = useState('');
+  const [medicalHistory, setMedicalHistory] = useState('');
+  const [familyHistory, setFamilyHistory] = useState('');
+  const [diagnosis, setDiagnosis] = useState('');
+  const [finalDiagnosis, setFinalDiagnosis] = useState('');
+  const [managementPlan, setManagementPlan] = useState('');
+  const [medications, setMedications] = useState('');
+  const [noteSaved, setNoteSaved] = useState('');
+
+  useEffect(() => {
+    if (existingNote) {
+      setHistory(existingNote.history || '');
+      setMedicalHistory(existingNote.medicalHistory || '');
+      setFamilyHistory(existingNote.familyHistory || '');
+      setDiagnosis(existingNote.diagnosis || '');
+      setFinalDiagnosis(existingNote.finalDiagnosis || '');
+      setManagementPlan(existingNote.managementPlan || '');
+      setMedications(existingNote.medications || '');
+    }
+  }, [existingNote]);
+
+  async function handleSaveClinicalNote(e: React.FormEvent) {
+    e.preventDefault();
+    if (!patient) return;
+    const now = new Date().toISOString();
+    const author = user?.fullName || patient.attendingDoctor || 'Doctor';
+
+    if (existingNote) {
+      await db.clinicalNotes.update(existingNote.id, {
+        history,
+        medicalHistory,
+        familyHistory,
+        diagnosis,
+        finalDiagnosis,
+        managementPlan,
+        medications,
+        updatedBy: author,
+        updatedAt: now,
+      });
+    } else {
+      await db.clinicalNotes.add({
+        id: `note-${Date.now()}`,
+        patientId: patient.id,
+        history,
+        medicalHistory,
+        familyHistory,
+        diagnosis,
+        finalDiagnosis,
+        managementPlan,
+        medications,
+        updatedBy: author,
+        updatedAt: now,
+      });
+    }
+    setNoteSaved('Clinical note saved offline.');
+    setTimeout(() => setNoteSaved(''), 3000);
+  }
+
   async function handleDischarge() {
     if (!patient) return;
     await db.patients.update(patient.id, { status: 'DISCHARGED' });
     await db.auditLogs.add({
       id: `audit-${Date.now()}`,
       timestamp: new Date().toISOString(),
-      staffName: patient.attendingDoctor || 'Attending Clinician',
+      staffName: user?.fullName || patient.attendingDoctor || 'Doctor',
       actionType: 'PATIENT_DISCHARGED',
       patientMrn: patient.mrn,
       reason: `Discharged from ${patient.department}`,
@@ -155,6 +225,110 @@ function PatientChartInner() {
           </div>
         )}
 
+        {/* Doctor Clinical Documentation */}
+        <section className="bg-surface border border-outline rounded-xl overflow-hidden">
+          <div className="px-4 py-3 bg-surface-subtle border-b border-outline flex items-center justify-between text-xs font-bold">
+            <span className="flex items-center gap-2">
+              <FileText className="w-4 h-4 text-primary" />
+              Clinical Documentation (History, Diagnosis & Plan)
+            </span>
+            {noteSaved && (
+              <span className="text-on-success-tint font-semibold">{noteSaved}</span>
+            )}
+          </div>
+
+          <form
+            onSubmit={handleSaveClinicalNote}
+            className="p-5 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs"
+          >
+            <div className="md:col-span-2">
+              <label className="block font-semibold mb-1">History of Presenting Illness</label>
+              <textarea
+                rows={3}
+                value={history}
+                onChange={(e) => setHistory(e.target.value)}
+                placeholder="Onset, duration, progression, associated symptoms..."
+                className="w-full p-2.5 rounded-lg border border-outline bg-surface-canvas"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold mb-1">Past Medical History</label>
+              <textarea
+                rows={2}
+                value={medicalHistory}
+                onChange={(e) => setMedicalHistory(e.target.value)}
+                placeholder="Chronic conditions, surgeries, hospitalizations..."
+                className="w-full p-2.5 rounded-lg border border-outline bg-surface-canvas"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold mb-1">Family History</label>
+              <textarea
+                rows={2}
+                value={familyHistory}
+                onChange={(e) => setFamilyHistory(e.target.value)}
+                placeholder="Hereditary conditions, malignancies, diabetes, HTN..."
+                className="w-full p-2.5 rounded-lg border border-outline bg-surface-canvas"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold mb-1">Working Diagnosis</label>
+              <input
+                type="text"
+                value={diagnosis}
+                onChange={(e) => setDiagnosis(e.target.value)}
+                placeholder="Preliminary / differential diagnosis"
+                className="w-full h-10 px-3 rounded-lg border border-outline bg-surface-canvas"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold mb-1">Final Diagnosis</label>
+              <input
+                type="text"
+                value={finalDiagnosis}
+                onChange={(e) => setFinalDiagnosis(e.target.value)}
+                placeholder="Confirmed diagnosis"
+                className="w-full h-10 px-3 rounded-lg border border-outline bg-surface-canvas"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold mb-1">Management Plan</label>
+              <textarea
+                rows={3}
+                value={managementPlan}
+                onChange={(e) => setManagementPlan(e.target.value)}
+                placeholder="Monitoring, fluids, referrals, follow-up plan..."
+                className="w-full p-2.5 rounded-lg border border-outline bg-surface-canvas"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold mb-1">Medications</label>
+              <textarea
+                rows={3}
+                value={medications}
+                onChange={(e) => setMedications(e.target.value)}
+                placeholder="Drug name, dose, route, frequency, duration..."
+                className="w-full p-2.5 rounded-lg border border-outline bg-surface-canvas"
+              />
+            </div>
+
+            <div className="md:col-span-2 flex justify-end">
+              <button
+                type="submit"
+                className="h-9 px-5 rounded-lg bg-primary text-white font-semibold hover:opacity-95"
+              >
+                Save Clinical Note
+              </button>
+            </div>
+          </form>
+        </section>
+
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           {/* Vitals History */}
           <section className="bg-surface border border-outline rounded-xl overflow-hidden">
@@ -218,13 +392,21 @@ function PatientChartInner() {
             </div>
           </section>
         </div>
+
+        {/* Doctor Comments Panel */}
+        <CommentsPanel
+          patientId={patient.id}
+          role="DOCTOR"
+          authorName={user?.fullName || patient.attendingDoctor || 'Doctor'}
+          title="Doctor Comments / Additional Notes"
+        />
       </main>
 
       {showLabModal && (
         <LabOrderEntryModal
           patient={patient}
           onClose={() => setShowLabModal(false)}
-          orderedBy={patient.attendingDoctor || 'Attending Clinician'}
+          orderedBy={user?.fullName || patient.attendingDoctor || 'Doctor'}
         />
       )}
     </div>
@@ -233,14 +415,16 @@ function PatientChartInner() {
 
 export default function PatientChartPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="p-6 text-sm text-on-surface-subtle">
-          Loading patient chart...
-        </div>
-      }
-    >
-      <PatientChartInner />
-    </Suspense>
+    <RoleGuard allowed={['DOCTOR']}>
+      <Suspense
+        fallback={
+          <div className="p-6 text-sm text-on-surface-subtle">
+            Loading patient chart...
+          </div>
+        }
+      >
+        <PatientChartInner />
+      </Suspense>
+    </RoleGuard>
   );
 }

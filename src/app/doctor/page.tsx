@@ -9,10 +9,12 @@ import {
   CheckCircle2,
   AlertTriangle,
   Building2,
+  MessageSquare,
 } from 'lucide-react';
 import { db } from '../lib/db';
 import { DEPARTMENTS, type Department, type Patient } from '../lib/types';
 import RoleGuard, { getActiveUser } from '../components/RoleGuard';
+import CommentsPanel from '../components/CommentsPanel';
 
 export default function DoctorWardBoardPage() {
   const user = getActiveUser();
@@ -20,6 +22,7 @@ export default function DoctorWardBoardPage() {
   const [filterDate, setFilterDate] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<'WAITING' | 'ADMITTED' | 'ALL'>('ALL');
   const [search, setSearch] = useState('');
+  const [openCommentsId, setOpenCommentsId] = useState<string | null>(null);
 
   const patients = useLiveQuery(
     () => db.patients.orderBy('id').reverse().toArray(),
@@ -191,6 +194,7 @@ export default function DoctorWardBoardPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {visiblePatients.map((p) => {
                 const highAllergy = p.allergies?.some((a) => a.severity === 'HIGH');
+                const commentsOpen = openCommentsId === p.id;
                 return (
                   <div
                     key={p.id}
@@ -256,22 +260,45 @@ export default function DoctorWardBoardPage() {
                       )}
                     </div>
 
-                    <div className="flex items-center gap-2 pt-2 border-t border-outline">
-                      {p.status === 'WAITING' && (
+                    <div className="space-y-3 pt-2 border-t border-outline">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {p.status === 'WAITING' && (
+                          <button
+                            type="button"
+                            onClick={() => handleReceivePatient(p)}
+                            className="h-9 px-3.5 rounded-lg bg-primary text-white text-xs font-semibold hover:opacity-95"
+                          >
+                            Receive / Admit Patient
+                          </button>
+                        )}
+                        <Link
+                          href={`/doctor/patients/${p.id}`}
+                          className="h-9 px-3.5 rounded-lg border border-outline text-xs font-semibold inline-flex items-center hover:bg-surface-subtle"
+                        >
+                          Open Chart
+                        </Link>
                         <button
                           type="button"
-                          onClick={() => handleReceivePatient(p)}
-                          className="h-9 px-3.5 rounded-lg bg-primary text-white text-xs font-semibold hover:opacity-95"
+                          onClick={() => setOpenCommentsId(commentsOpen ? null : p.id)}
+                          className={`h-9 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 ${
+                            commentsOpen
+                              ? 'bg-primary-tint border-primary text-primary'
+                              : 'border-outline hover:bg-surface-subtle'
+                          }`}
                         >
-                          Receive / Admit Patient
+                          <MessageSquare className="w-3.5 h-3.5" />
+                          Comments
                         </button>
+                      </div>
+
+                      {commentsOpen && (
+                        <CommentsPanel
+                          patientId={p.id}
+                          role="DOCTOR"
+                          authorName={user?.fullName || 'Doctor'}
+                          title="Doctor Comments"
+                        />
                       )}
-                      <Link
-                        href={`/doctor/patients/${p.id}`}
-                        className="h-9 px-3.5 rounded-lg border border-outline text-xs font-semibold inline-flex items-center hover:bg-surface-subtle"
-                      >
-                        Open Chart
-                      </Link>
                     </div>
                   </div>
                 );
