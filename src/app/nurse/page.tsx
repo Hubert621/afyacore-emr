@@ -96,49 +96,15 @@ export default function NurseTriagePage() {
     <RoleGuard allowed={['NURSE']}>
       <div className="min-h-screen flex bg-surface-canvas text-on-surface">
         {/* Sidebar */}
-        <aside className="w-[240px] shrink-0 bg-surface border-r border-outline flex flex-col justify-between min-h-screen">
-          <div>
-            <div className="h-[60px] px-4 border-b border-outline flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded bg-primary flex items-center justify-center text-white font-bold">
-                +
-              </div>
-              <span className="font-heading font-bold text-base">AfyaCore</span>
-            </div>
-
-            <nav className="py-3 flex flex-col gap-1 px-3">
-              <Link
-                href="/nurse"
-                className="h-10 px-3 rounded-lg bg-primary-tint text-primary font-semibold text-sm flex items-center gap-2.5"
-              >
-                <Activity className="w-4 h-4" />
-                Nurse Triage
-              </Link>
-            </nav>
-          </div>
-
-          <div className="border-t border-outline p-3 space-y-2">
-            <div className="p-2.5 rounded-lg bg-surface-canvas border border-outline flex items-center justify-between">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-full bg-primary text-white flex items-center justify-center text-xs font-bold shrink-0">
-                  NT
-                </div>
-                <div className="truncate">
-                  <p className="text-xs font-semibold truncate">{user?.fullName || 'Nurse'}</p>
-                  <p className="text-[11px] font-semibold text-primary">
-                    {user?.department || 'Nurse'}
-                  </p>
-                </div>
-              </div>
-              <Link
-                href="/"
-                onClick={() => localStorage.removeItem('afyacore_active_user')}
-                className="text-on-surface-muted hover:text-on-surface"
-              >
-                <LogOut className="w-4 h-4" />
-              </Link>
-            </div>
-          </div>
-        </aside>
+        <RoleGuard allowed={['NURSE']}>
+      <AppShell
+        title="Triage & Live NEWS2"
+        navLabel="Nurse Triage"
+        navHref="/nurse"
+        navIcon={<Activity className="w-4 h-4" />}
+        initials="NT"
+        roleLabel="Nurse"
+      ></AppShell>
 
         {/* Main Column */}
         <div className="flex-1 flex flex-col min-w-0">
@@ -339,6 +305,7 @@ export default function NurseTriagePage() {
           </main>
         </div>
       </div>
+      </AppShell>
     </RoleGuard>
   );
 }
