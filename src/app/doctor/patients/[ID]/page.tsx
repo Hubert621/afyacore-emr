@@ -209,6 +209,22 @@ function PatientChartInner() {
     });
   }
 
+  function handlePrintReport() {
+    if (!patient) return;
+    const originalTitle = document.title;
+    const safeName = patient.fullName.trim().replace(/[^a-zA-Z0-9]+/g, '_');
+    const dateStamp = new Date().toISOString().slice(0, 10);
+
+    // Format: PatientName_MRN_YYYY-MM-DD (Chrome uses document.title as PDF filename)
+    document.title = `${safeName}_${patient.mrn}_${dateStamp}`;
+    window.print();
+
+    // Restore tab title after the print dialog opens
+    setTimeout(() => {
+      document.title = originalTitle;
+    }, 500);
+  }
+
   if (patient === undefined) {
     return (
       <div className="min-h-screen bg-surface-canvas flex items-center justify-center p-6">
@@ -322,7 +338,7 @@ function PatientChartInner() {
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={handlePrintReport}
                   className="h-9 px-3.5 rounded-lg border border-outline bg-surface text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-surface-subtle"
                 >
                   <Printer className="w-3.5 h-3.5 text-primary" />
