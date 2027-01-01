@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   ClipboardList,
   FileText,
+  Printer,
 } from 'lucide-react';
 import { db } from '../../../lib/db';
 import LabOrderEntryModal from '../../../components/LabOrderEntryModal';
@@ -149,7 +150,7 @@ function PatientChartInner() {
 
   return (
     <div className="min-h-screen bg-surface-canvas text-on-surface">
-      <header className="h-[60px] bg-surface border-b border-outline px-6 flex items-center justify-between">
+ <header className="h-[60px] bg-surface border-b border-outline px-6 flex items-center justify-between print:hidden">
         <Link
           href="/doctor"
           className="text-sm font-semibold text-on-surface-subtle hover:text-primary inline-flex items-center gap-2"
@@ -162,7 +163,21 @@ function PatientChartInner() {
           <span>Offline Cache Ready</span>
         </div>
       </header>
-
+<div className="hidden print:flex items-center justify-between border-b-2 border-primary pb-3 mb-4">
+  <div>
+    <h1 className="font-heading text-xl font-bold text-primary">
+      AfyaCore EMR — Patient {patient.fullName}
+    </h1>
+    <p className="text-xs text-on-surface-subtle">
+      {user?.hospital || 'Clinical Facility'} · Printed{' '}
+      {new Date().toLocaleString()}
+    </p>
+  </div>
+  <div className="text-right text-xs font-mono">
+    <p className="font-bold">{patient.mrn}</p>
+    <p>{patient.department}</p>
+  </div>
+</div>
       <main className="p-6 max-w-5xl mx-auto space-y-5">
         {/* Patient Header */}
         <section className="bg-surface border border-outline rounded-xl p-5 flex flex-wrap items-start justify-between gap-4">
@@ -185,25 +200,33 @@ function PatientChartInner() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowLabModal(true)}
-              className="h-9 px-4 rounded-lg bg-primary text-white text-xs font-semibold inline-flex items-center gap-1.5"
-            >
-              <FlaskConical className="w-3.5 h-3.5" />
-              Order Lab Test
-            </button>
-            {patient.status !== 'DISCHARGED' && (
-              <button
-                type="button"
-                onClick={handleDischarge}
-                className="h-9 px-4 rounded-lg border border-outline bg-surface text-xs font-semibold hover:bg-surface-subtle"
-              >
-                Discharge Patient
-              </button>
-            )}
-          </div>
+          <div className="flex flex-wrap items-center gap-2 print:hidden">
+  <button
+    type="button"
+    onClick={() => window.print()}
+    className="h-9 px-3.5 rounded-lg border border-outline bg-surface text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-surface-subtle"
+  >
+    <Printer className="w-3.5 h-3.5 text-primary" />
+    Print / PDF
+  </button>
+  <button
+    type="button"
+    onClick={() => setShowLabModal(true)}
+    className="h-9 px-4 rounded-lg bg-primary text-white text-xs font-semibold inline-flex items-center gap-1.5"
+  >
+    <FlaskConical className="w-3.5 h-3.5" />
+    Order Lab Test
+  </button>
+  {patient.status !== 'DISCHARGED' && (
+    <button
+      type="button"
+      onClick={handleDischarge}
+      className="h-9 px-4 rounded-lg border border-outline bg-surface text-xs font-semibold hover:bg-surface-subtle"
+    >
+      Discharge Patient
+    </button>
+  )}
+</div>
         </section>
 
         {/* Allergy Banner */}
@@ -318,14 +341,15 @@ function PatientChartInner() {
               />
             </div>
 
-            <div className="md:col-span-2 flex justify-end">
-              <button
-                type="submit"
-                className="h-9 px-5 rounded-lg bg-primary text-white font-semibold hover:opacity-95"
-              >
-                Save Clinical Note
-              </button>
-            </div>
+          <div className="md:col-span-2 flex justify-end print:hidden">
+  <button
+    type="submit"
+    className="h-9 px-5 rounded-lg bg-primary text-white font-semibold hover:opacity-95"
+  >
+    Save Clinical Note
+  </button>
+</div>  
+        
           </form>
         </section>
 
