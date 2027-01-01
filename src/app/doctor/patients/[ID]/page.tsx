@@ -15,21 +15,34 @@ import {
   Printer,
 } from 'lucide-react';
 import { db } from '../../../lib/db';
+import { calculateNews2 } from '../../../lib/news2';
 import LabOrderEntryModal from '../../../components/LabOrderEntryModal';
 import RoleGuard, { getActiveUser } from '../../../components/RoleGuard';
 import CommentsPanel from '../../../components/CommentsPanel';
 import PatientPrintReport from '../../../components/PatientPrintReport';
 import type {
+  ClinicalNote,
   CommentEntry,
   LabOrder,
   VitalObservation,
 } from '../../../lib/types';
+
 function PatientChartInner() {
   const user = getActiveUser();
   const params = useParams<{ ID?: string; id?: string }>();
   const patientId = params?.ID ?? params?.id ?? '';
 
   const [showLabModal, setShowLabModal] = useState(false);
+
+  // Doctor inline vitals form state
+  const [showVitalsForm, setShowVitalsForm] = useState(false);
+  const [vRr, setVRr] = useState('18');
+  const [vSpo2, setVSpo2] = useState('98');
+  const [vSbp, setVSbp] = useState('120');
+  const [vHr, setVHr] = useState('76');
+  const [vTemp, setVTemp] = useState('36.8');
+  const [vAvpu, setVAvpu] = useState<'A' | 'C' | 'V' | 'P' | 'U'>('A');
+  const [vO2, setVO2] = useState(false);
 
   const patient = useLiveQuery(
     () => (patientId ? db.patients.get(patientId) : undefined),
@@ -62,8 +75,12 @@ function PatientChartInner() {
     [] as LabOrder[]
   );
 
+  // Lookup by patientId index (not primary key id) so saved notes always load
   const existingNote = useLiveQuery(
-    () => (patientId ? db.clinicalNotes.get(patientId) : undefined),
+    () =>
+      patientId
+        ? db.clinicalNotes.where('patientId').equals(patientId).first()
+        : undefined,
     [patientId]
   );
 
@@ -97,6 +114,49 @@ function PatientChartInner() {
     setMedications(existingNote.medications || '');
   }, [existingNote]);
 
+  const liveVitalsNews2 = calculateNews2({
+    rr: Number(vRr) || 0,
+    spo2: Number(vSpo2) || 0,
+    supplementalO2: vO2,
+    systolicBp: Number(vSbp) || 0,
+    heartRate: Number(vHr) || 0,
+    avpu: vAvpu,
+    tempC: Number(vTemp) || 0,
+  });
+
+  async function handleAddVitals(e: React.FormEvent) {
+    e.preventDefault();
+    if (!patient) return;
+
+    const author = user?.fullName || patient.attendingDoctor || 'Doctor';
+    await db.vitals.add({
+      id: `vit-${Date.now()}`,
+      patientId: patient.id,
+      recordedAt: new Date().toISOString(),
+      recordedBy: author,
+      rr: Number(vRr),
+      spo2: Number(vSpo2),
+      onOxygen: vO2,
+      sbp: Number(vSbp),
+      hr: Number(vHr),
+      avpu: vAvpu,
+      temp: Number(vTemp),
+      news2: liveVitalsNews2,
+    });
+
+    await db.patients.update(patient.id, { latestNews2: liveVitalsNews2 });
+    await db.auditLogs.add({
+      id: `audit-${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      staffName: author,
+      actionType: 'VITALS_RECORDED',
+      patientMrn: patient.mrn,
+      reason: `Doctor recorded vitals — NEWS2 ${liveVitalsNews2}`,
+    });
+
+    setShowVitalsForm(false);
+  }
+
   async function handleSaveClinicalNote(e: React.FormEvent) {
     e.preventDefault();
     if (!patient) return;
@@ -105,7 +165,7 @@ function PatientChartInner() {
     const author = user?.fullName || patient.attendingDoctor || 'Doctor';
 
     // Non-destructive merge so blank fields never overwrite previously saved notes
-   await db.clinicalNotes.put({
+    await db.clinicalNotes.put({
       id: existingNote?.id || `note-${patient.id}`,
       patientId: patient.id,
       history: history.trim() || existingNote?.history || '',
@@ -121,7 +181,7 @@ function PatientChartInner() {
       updatedAt: now,
       updatedBy: author,
     });
-      
+
     await db.auditLogs.add({
       id: `audit-${Date.now()}`,
       timestamp: now,
@@ -177,6 +237,35 @@ function PatientChartInner() {
   }
 
   const highAllergy = patient.allergies?.some((a) => a.severity === 'HIGH');
+
+  // Combine saved note with live form state so the PDF always reflects entered notes
+  const reportNote: ClinicalNote | null =
+    existingNote ||
+    history ||
+    medicalHistory ||
+    familyHistory ||
+    diagnosis ||
+    finalDiagnosis ||
+    managementPlan ||
+    medications
+      ? {
+          id: existingNote?.id || `note-${patient.id}`,
+          patientId: patient.id,
+          history: history || existingNote?.history || '',
+          medicalHistory: medicalHistory || existingNote?.medicalHistory || '',
+          familyHistory: familyHistory || existingNote?.familyHistory || '',
+          diagnosis: diagnosis || existingNote?.diagnosis || '',
+          finalDiagnosis: finalDiagnosis || existingNote?.finalDiagnosis || '',
+          managementPlan: managementPlan || existingNote?.managementPlan || '',
+          medications: medications || existingNote?.medications || '',
+          updatedAt: existingNote?.updatedAt || new Date().toISOString(),
+          updatedBy:
+            existingNote?.updatedBy ||
+            user?.fullName ||
+            patient.attendingDoctor ||
+            'Doctor',
+        }
+      : null;
 
   return (
     <>
@@ -401,14 +490,109 @@ function PatientChartInner() {
             </form>
           </section>
 
-          {/* Vitals & NEWS2 History */}
+          {/* Vitals & NEWS2 History + Doctor Inline Entry */}
           <section className="bg-surface border border-outline rounded-xl p-5 space-y-3">
-            <div className="flex items-center gap-2">
-              <Activity className="w-4 h-4 text-primary" />
-              <h2 className="font-heading text-sm font-bold">
-                Vitals &amp; NEWS2 History ({vitals.length})
-              </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Activity className="w-4 h-4 text-primary" />
+                <h2 className="font-heading text-sm font-bold">
+                  Vitals &amp; NEWS2 History ({vitals.length})
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowVitalsForm((v) => !v)}
+                className="h-8 px-3 rounded-lg bg-primary text-white text-xs font-semibold hover:opacity-95"
+              >
+                {showVitalsForm ? 'Cancel' : '+ Record Vitals'}
+              </button>
             </div>
+
+            {showVitalsForm && (
+              <form
+                onSubmit={handleAddVitals}
+                className="p-4 rounded-lg bg-surface-subtle border border-outline grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs"
+              >
+                <div>
+                  <label className="block font-semibold mb-1">RR (/min)</label>
+                  <input
+                    type="number"
+                    value={vRr}
+                    onChange={(e) => setVRr(e.target.value)}
+                    className="w-full h-9 px-2 rounded border border-outline bg-surface font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">SpO2 (%)</label>
+                  <input
+                    type="number"
+                    value={vSpo2}
+                    onChange={(e) => setVSpo2(e.target.value)}
+                    className="w-full h-9 px-2 rounded border border-outline bg-surface font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">SBP (mmHg)</label>
+                  <input
+                    type="number"
+                    value={vSbp}
+                    onChange={(e) => setVSbp(e.target.value)}
+                    className="w-full h-9 px-2 rounded border border-outline bg-surface font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">HR (bpm)</label>
+                  <input
+                    type="number"
+                    value={vHr}
+                    onChange={(e) => setVHr(e.target.value)}
+                    className="w-full h-9 px-2 rounded border border-outline bg-surface font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">Temp (°C)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={vTemp}
+                    onChange={(e) => setVTemp(e.target.value)}
+                    className="w-full h-9 px-2 rounded border border-outline bg-surface font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">AVPU</label>
+                  <select
+                    value={vAvpu}
+                    onChange={(e) =>
+                      setVAvpu(e.target.value as 'A' | 'C' | 'V' | 'P' | 'U')
+                    }
+                    className="w-full h-9 px-2 rounded border border-outline bg-surface"
+                  >
+                    <option value="A">A — Alert</option>
+                    <option value="C">C — Confusion</option>
+                    <option value="V">V — Voice</option>
+                    <option value="P">P — Pain</option>
+                    <option value="U">U — Unresponsive</option>
+                  </select>
+                </div>
+                <label className="flex items-center gap-2 font-semibold cursor-pointer pt-5">
+                  <input
+                    type="checkbox"
+                    checked={vO2}
+                    onChange={(e) => setVO2(e.target.checked)}
+                  />
+                  On O2 (+2)
+                </label>
+                <div className="flex items-end justify-end">
+                  <button
+                    type="submit"
+                    className="h-9 px-4 rounded-lg bg-primary text-white font-semibold"
+                  >
+                    Save (NEWS2: {liveVitalsNews2})
+                  </button>
+                </div>
+              </form>
+            )}
 
             {vitals.length > 0 ? (
               <div className="overflow-x-auto">
@@ -517,7 +701,7 @@ function PatientChartInner() {
       <PatientPrintReport
         patient={patient}
         hospital={user?.hospital || 'Clinical Facility'}
-        note={existingNote}
+        note={reportNote}
         vitals={vitals}
         labOrders={labOrders}
         comments={comments}
