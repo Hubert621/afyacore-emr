@@ -1,5 +1,6 @@
 'use client';
 
+import DatabaseBackupCard from '../components/DatabaseBackupCard'; <DatabaseBackupCard />
 import { useEffect } from 'react';
 import Link from 'next/link';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -39,6 +40,7 @@ export default function HospitalAdminPage() {
   ).length;
 
   return (
+    
     <div className="min-h-screen flex bg-surface-canvas text-on-surface">
       {/* Left Sidebar */}
       <aside className="w-[240px] shrink-0 bg-surface border-r border-outline flex flex-col justify-between min-h-screen">
@@ -185,6 +187,7 @@ export default function HospitalAdminPage() {
                     <div>{new Date(entry.timestamp).toLocaleString()}</div>
                   </div>
                 </div>
+                
               ))}
               {auditLogs.length === 0 && (
                 <p className="p-6 text-xs text-on-surface-muted text-center">
