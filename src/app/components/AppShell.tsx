@@ -1,5 +1,5 @@
 'use client';
-
+import AfyaCoreLogo from './AfyaCoreLogo';
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
@@ -53,14 +53,7 @@ export default function AppShell({
       >
         <div>
           <div className="h-[60px] px-4 border-b border-outline flex items-center justify-between">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-7 h-7 rounded bg-primary flex items-center justify-center text-white font-bold shrink-0">
-                +
-              </div>
-              {!sidebarCollapsed && (
-                <span className="font-heading font-bold text-base truncate">AfyaCore</span>
-              )}
-            </div>
+            <AfyaCoreLogo size={28} showWordmark={!sidebarCollapsed} />
 
             <button
               type="button"
