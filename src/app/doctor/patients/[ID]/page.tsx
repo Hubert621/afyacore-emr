@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, Suspense } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -18,8 +18,12 @@ import { db } from '../../../lib/db';
 import LabOrderEntryModal from '../../../components/LabOrderEntryModal';
 import RoleGuard, { getActiveUser } from '../../../components/RoleGuard';
 import CommentsPanel from '../../../components/CommentsPanel';
-import type { LabOrder, VitalObservation } from '../../../lib/types';
-
+import PatientPrintReport from '../../../components/PatientPrintReport';
+import type {
+  CommentEntry,
+  LabOrder,
+  VitalObservation,
+} from '../../../lib/types';
 function PatientChartInner() {
   const user = getActiveUser();
   const params = useParams<{ ID?: string; id?: string }>();
@@ -35,7 +39,11 @@ function PatientChartInner() {
   const vitals = useLiveQuery(
     () =>
       patientId
-        ? db.vitals.where('patientId').equals(patientId).reverse().sortBy('recordedAt')
+        ? db.vitals
+            .where('patientId')
+            .equals(patientId)
+            .reverse()
+            .sortBy('recordedAt')
         : Promise.resolve([] as VitalObservation[]),
     [patientId],
     [] as VitalObservation[]
@@ -44,20 +52,31 @@ function PatientChartInner() {
   const labOrders = useLiveQuery(
     () =>
       patientId
-        ? db.labOrders.where('patientId').equals(patientId).reverse().sortBy('orderedAt')
+        ? db.labOrders
+            .where('patientId')
+            .equals(patientId)
+            .reverse()
+            .sortBy('orderedAt')
         : Promise.resolve([] as LabOrder[]),
     [patientId],
     [] as LabOrder[]
   );
 
   const existingNote = useLiveQuery(
-    () =>
-      patientId
-        ? db.clinicalNotes.where('patientId').equals(patientId).first()
-        : undefined,
+    () => (patientId ? db.clinicalNotes.get(patientId) : undefined),
     [patientId]
   );
 
+  const comments = useLiveQuery(
+    () =>
+      patientId
+        ? db.comments.where('patientId').equals(patientId).sortBy('createdAt')
+        : Promise.resolve([] as CommentEntry[]),
+    [patientId],
+    [] as CommentEntry[]
+  );
+
+  // Clinical documentation form state
   const [history, setHistory] = useState('');
   const [medicalHistory, setMedicalHistory] = useState('');
   const [familyHistory, setFamilyHistory] = useState('');
@@ -65,82 +84,93 @@ function PatientChartInner() {
   const [finalDiagnosis, setFinalDiagnosis] = useState('');
   const [managementPlan, setManagementPlan] = useState('');
   const [medications, setMedications] = useState('');
-  const [noteSaved, setNoteSaved] = useState('');
+  const [savedNoteMsg, setSavedNoteMsg] = useState('');
 
   useEffect(() => {
-    if (existingNote) {
-      setHistory(existingNote.history || '');
-      setMedicalHistory(existingNote.medicalHistory || '');
-      setFamilyHistory(existingNote.familyHistory || '');
-      setDiagnosis(existingNote.diagnosis || '');
-      setFinalDiagnosis(existingNote.finalDiagnosis || '');
-      setManagementPlan(existingNote.managementPlan || '');
-      setMedications(existingNote.medications || '');
-    }
+    if (!existingNote) return;
+    setHistory(existingNote.history || '');
+    setMedicalHistory(existingNote.medicalHistory || '');
+    setFamilyHistory(existingNote.familyHistory || '');
+    setDiagnosis(existingNote.diagnosis || '');
+    setFinalDiagnosis(existingNote.finalDiagnosis || '');
+    setManagementPlan(existingNote.managementPlan || '');
+    setMedications(existingNote.medications || '');
   }, [existingNote]);
 
   async function handleSaveClinicalNote(e: React.FormEvent) {
     e.preventDefault();
     if (!patient) return;
+
     const now = new Date().toISOString();
     const author = user?.fullName || patient.attendingDoctor || 'Doctor';
 
-    if (existingNote) {
-      await db.clinicalNotes.update(existingNote.id, {
-        history,
-        medicalHistory,
-        familyHistory,
-        diagnosis,
-        finalDiagnosis,
-        managementPlan,
-        medications,
-        updatedBy: author,
-        updatedAt: now,
-      });
-    } else {
-      await db.clinicalNotes.add({
-        id: `note-${Date.now()}`,
-        patientId: patient.id,
-        history,
-        medicalHistory,
-        familyHistory,
-        diagnosis,
-        finalDiagnosis,
-        managementPlan,
-        medications,
-        updatedBy: author,
-        updatedAt: now,
-      });
-    }
-    setNoteSaved('Clinical note saved offline.');
-    setTimeout(() => setNoteSaved(''), 3000);
+    // Non-destructive merge so blank fields never overwrite previously saved notes
+   await db.clinicalNotes.put({
+      id: existingNote?.id || `note-${patient.id}`,
+      patientId: patient.id,
+      history: history.trim() || existingNote?.history || '',
+      medicalHistory:
+        medicalHistory.trim() || existingNote?.medicalHistory || '',
+      familyHistory: familyHistory.trim() || existingNote?.familyHistory || '',
+      diagnosis: diagnosis.trim() || existingNote?.diagnosis || '',
+      finalDiagnosis:
+        finalDiagnosis.trim() || existingNote?.finalDiagnosis || '',
+      managementPlan:
+        managementPlan.trim() || existingNote?.managementPlan || '',
+      medications: medications.trim() || existingNote?.medications || '',
+      updatedAt: now,
+      updatedBy: author,
+    });
+      
+    await db.auditLogs.add({
+      id: `audit-${Date.now()}`,
+      timestamp: now,
+      staffName: author,
+      actionType: 'CLINICAL_NOTE_SAVED',
+      patientMrn: patient.mrn,
+      reason: `Updated clinical documentation for ${patient.fullName}`,
+    });
+
+    setSavedNoteMsg('Clinical note saved offline.');
+    setTimeout(() => setSavedNoteMsg(''), 3000);
   }
 
   async function handleDischarge() {
     if (!patient) return;
+    const doctorName = user?.fullName || patient.attendingDoctor || 'Doctor';
     await db.patients.update(patient.id, { status: 'DISCHARGED' });
     await db.auditLogs.add({
       id: `audit-${Date.now()}`,
       timestamp: new Date().toISOString(),
-      staffName: user?.fullName || patient.attendingDoctor || 'Doctor',
+      staffName: doctorName,
       actionType: 'PATIENT_DISCHARGED',
       patientMrn: patient.mrn,
-      reason: `Discharged from ${patient.department}`,
+      reason: `Discharged by ${doctorName}`,
     });
+  }
+
+  if (patient === undefined) {
+    return (
+      <div className="min-h-screen bg-surface-canvas flex items-center justify-center p-6">
+        <p className="text-sm text-on-surface-muted">Loading patient chart...</p>
+      </div>
+    );
   }
 
   if (!patient) {
     return (
-      <div className="min-h-screen bg-surface-canvas p-8 max-w-4xl mx-auto space-y-4">
-        <Link
-          href="/doctor"
-          className="text-xs font-semibold text-primary inline-flex items-center gap-1.5"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Back to Ward Board
-        </Link>
-        <div className="bg-surface border border-outline rounded-xl p-8 text-center text-sm text-on-surface-subtle">
-          Patient record not found in local database.
+      <div className="min-h-screen bg-surface-canvas flex flex-col items-center justify-center p-6 gap-4">
+        <div className="p-6 rounded-xl bg-surface border border-outline text-center max-w-md">
+          <p className="text-sm font-semibold text-on-surface">
+            Patient record not found in local database.
+          </p>
+          <Link
+            href="/doctor"
+            className="mt-4 h-9 px-4 rounded-lg bg-primary text-white text-xs font-semibold inline-flex items-center gap-1.5"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Back to Ward Board
+          </Link>
         </div>
       </div>
     );
@@ -149,301 +179,361 @@ function PatientChartInner() {
   const highAllergy = patient.allergies?.some((a) => a.severity === 'HIGH');
 
   return (
-    <div className="min-h-screen bg-surface-canvas text-on-surface">
- <header className="h-[60px] bg-surface border-b border-outline px-6 flex items-center justify-between print:hidden">
-        <Link
-          href="/doctor"
-          className="text-sm font-semibold text-on-surface-subtle hover:text-primary inline-flex items-center gap-2"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Back to Ward Board
-        </Link>
-        <div className="h-8 px-3 rounded-full bg-success-tint border border-success text-on-success-tint flex items-center gap-2 text-xs font-semibold">
-          <CheckCircle2 className="w-3.5 h-3.5" />
-          <span>Offline Cache Ready</span>
-        </div>
-      </header>
-<div className="hidden print:flex items-center justify-between border-b-2 border-primary pb-3 mb-4">
-  <div>
-    <h1 className="font-heading text-xl font-bold text-primary">
-      AfyaCore EMR — Patient {patient.fullName}
-    </h1>
-    <p className="text-xs text-on-surface-subtle">
-      {user?.hospital || 'Clinical Facility'} · Printed{' '}
-      {new Date().toLocaleString()}
-    </p>
-  </div>
-  <div className="text-right text-xs font-mono">
-    <p className="font-bold">{patient.mrn}</p>
-    <p>{patient.department}</p>
-  </div>
-</div>
-      <main className="p-6 max-w-5xl mx-auto space-y-5">
-        {/* Patient Header */}
-        <section className="bg-surface border border-outline rounded-xl p-5 flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="font-mono text-xs font-semibold text-primary">
-                {patient.mrn}
-              </span>
-              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-surface-subtle">
-                {patient.status}
-              </span>
-            </div>
-            <h1 className="font-heading text-2xl font-bold">
-              {patient.fullName} · {patient.age}
-              {patient.sex}
-            </h1>
-            <p className="text-xs text-on-surface-subtle">
-              Department: <strong>{patient.department}</strong> · Chief Complaint:{' '}
-              {patient.chiefComplaint}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 print:hidden">
-  <button
-    type="button"
-    onClick={() => window.print()}
-    className="h-9 px-3.5 rounded-lg border border-outline bg-surface text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-surface-subtle"
-  >
-    <Printer className="w-3.5 h-3.5 text-primary" />
-    Print / PDF
-  </button>
-  <button
-    type="button"
-    onClick={() => setShowLabModal(true)}
-    className="h-9 px-4 rounded-lg bg-primary text-white text-xs font-semibold inline-flex items-center gap-1.5"
-  >
-    <FlaskConical className="w-3.5 h-3.5" />
-    Order Lab Test
-  </button>
-  {patient.status !== 'DISCHARGED' && (
-    <button
-      type="button"
-      onClick={handleDischarge}
-      className="h-9 px-4 rounded-lg border border-outline bg-surface text-xs font-semibold hover:bg-surface-subtle"
-    >
-      Discharge Patient
-    </button>
-  )}
-</div>
-        </section>
-
-        {/* Allergy Banner */}
-        {patient.allergies && patient.allergies.length > 0 && (
-          <div
-            className={`p-3.5 rounded-xl border text-xs font-semibold flex items-center gap-2 ${
-              highAllergy
-                ? 'bg-critical-tint border-critical text-critical'
-                : 'bg-warning-tint border-warning text-warning'
-            }`}
+    <>
+      {/* Interactive Web UI (hidden when printing) */}
+      <div className="min-h-screen bg-surface-canvas text-on-surface print:hidden">
+        <header className="h-[60px] bg-surface border-b border-outline px-4 sm:px-6 flex items-center justify-between">
+          <Link
+            href="/doctor"
+            className="text-sm font-semibold text-on-surface-subtle hover:text-primary inline-flex items-center gap-2"
           >
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span>
-              ALLERGIES:{' '}
-              {patient.allergies
-                .map((a) => `${a.substance}${a.reaction ? ` (${a.reaction})` : ''}`)
-                .join(' · ')}
-            </span>
+            <ArrowLeft className="w-4 h-4" />
+            Back to Ward Board
+          </Link>
+          <div className="h-8 px-3 rounded-full bg-success-tint border border-success text-on-success-tint flex items-center gap-2 text-xs font-semibold">
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            <span>Offline Cache Ready</span>
           </div>
-        )}
+        </header>
 
-        {/* Doctor Clinical Documentation */}
-        <section className="bg-surface border border-outline rounded-xl overflow-hidden">
-          <div className="px-4 py-3 bg-surface-subtle border-b border-outline flex items-center justify-between text-xs font-bold">
-            <span className="flex items-center gap-2">
-              <FileText className="w-4 h-4 text-primary" />
-              Clinical Documentation (History, Diagnosis & Plan)
-            </span>
-            {noteSaved && (
-              <span className="text-on-success-tint font-semibold">{noteSaved}</span>
-            )}
-          </div>
-
-          <form
-            onSubmit={handleSaveClinicalNote}
-            className="p-5 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs"
-          >
-            <div className="md:col-span-2">
-              <label className="block font-semibold mb-1">History of Presenting Illness</label>
-              <textarea
-                rows={3}
-                value={history}
-                onChange={(e) => setHistory(e.target.value)}
-                placeholder="Onset, duration, progression, associated symptoms..."
-                className="w-full p-2.5 rounded-lg border border-outline bg-surface-canvas"
-              />
-            </div>
-
-            <div>
-              <label className="block font-semibold mb-1">Past Medical History</label>
-              <textarea
-                rows={2}
-                value={medicalHistory}
-                onChange={(e) => setMedicalHistory(e.target.value)}
-                placeholder="Chronic conditions, surgeries, hospitalizations..."
-                className="w-full p-2.5 rounded-lg border border-outline bg-surface-canvas"
-              />
-            </div>
-
-            <div>
-              <label className="block font-semibold mb-1">Family History</label>
-              <textarea
-                rows={2}
-                value={familyHistory}
-                onChange={(e) => setFamilyHistory(e.target.value)}
-                placeholder="Hereditary conditions, malignancies, diabetes, HTN..."
-                className="w-full p-2.5 rounded-lg border border-outline bg-surface-canvas"
-              />
-            </div>
-
-            <div>
-              <label className="block font-semibold mb-1">Working Diagnosis</label>
-              <input
-                type="text"
-                value={diagnosis}
-                onChange={(e) => setDiagnosis(e.target.value)}
-                placeholder="Preliminary / differential diagnosis"
-                className="w-full h-10 px-3 rounded-lg border border-outline bg-surface-canvas"
-              />
-            </div>
-
-            <div>
-              <label className="block font-semibold mb-1">Final Diagnosis</label>
-              <input
-                type="text"
-                value={finalDiagnosis}
-                onChange={(e) => setFinalDiagnosis(e.target.value)}
-                placeholder="Confirmed diagnosis"
-                className="w-full h-10 px-3 rounded-lg border border-outline bg-surface-canvas"
-              />
-            </div>
-
-            <div>
-              <label className="block font-semibold mb-1">Management Plan</label>
-              <textarea
-                rows={3}
-                value={managementPlan}
-                onChange={(e) => setManagementPlan(e.target.value)}
-                placeholder="Monitoring, fluids, referrals, follow-up plan..."
-                className="w-full p-2.5 rounded-lg border border-outline bg-surface-canvas"
-              />
-            </div>
-
-            <div>
-              <label className="block font-semibold mb-1">Medications</label>
-              <textarea
-                rows={3}
-                value={medications}
-                onChange={(e) => setMedications(e.target.value)}
-                placeholder="Drug name, dose, route, frequency, duration..."
-                className="w-full p-2.5 rounded-lg border border-outline bg-surface-canvas"
-              />
-            </div>
-
-          <div className="md:col-span-2 flex justify-end print:hidden">
-  <button
-    type="submit"
-    className="h-9 px-5 rounded-lg bg-primary text-white font-semibold hover:opacity-95"
-  >
-    Save Clinical Note
-  </button>
-</div>  
-        
-          </form>
-        </section>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          {/* Vitals History */}
-          <section className="bg-surface border border-outline rounded-xl overflow-hidden">
-            <div className="px-4 py-3 bg-surface-subtle border-b border-outline flex items-center gap-2 text-xs font-bold">
-              <Activity className="w-4 h-4 text-primary" />
-              Vitals & NEWS2 History ({vitals.length})
-            </div>
-            <div className="divide-y divide-outline">
-              {vitals.map((v) => (
-                <div key={v.id} className="p-4 text-xs flex items-center justify-between">
-                  <div>
-                    <p className="font-mono font-semibold">
-                      RR {v.rr} · SpO2 {v.spo2}% · BP {v.sbp} · HR {v.hr} · T {v.temp}°C
-                    </p>
-                    <p className="text-on-surface-muted mt-0.5">
-                      {new Date(v.recordedAt).toLocaleString()} · {v.recordedBy}
-                    </p>
-                  </div>
-                  <span className="font-mono font-bold px-2.5 py-1 rounded-lg bg-surface-subtle">
-                    NEWS2: {v.news2}
+        <main className="p-4 sm:p-6 max-w-[1200px] mx-auto space-y-5">
+          {/* Patient Header Card */}
+          <section className="bg-surface border border-outline rounded-xl p-5 space-y-3">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-xs font-bold text-primary">
+                    {patient.mrn}
+                  </span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-surface-subtle">
+                    {patient.status}
+                  </span>
+                  <span
+                    className={`font-mono text-[10px] font-bold px-2 py-0.5 rounded ${
+                      patient.latestNews2 >= 7
+                        ? 'bg-critical-tint text-critical'
+                        : patient.latestNews2 >= 5
+                          ? 'bg-warning-tint text-warning'
+                          : 'bg-surface-subtle text-on-surface-subtle'
+                    }`}
+                  >
+                    NEWS2: {patient.latestNews2}
                   </span>
                 </div>
-              ))}
-              {vitals.length === 0 && (
-                <p className="p-6 text-xs text-on-surface-muted text-center">
-                  No vitals recorded yet.
+                <h1 className="font-heading text-xl font-bold mt-1">
+                  {patient.fullName} · {patient.age}
+                  {patient.sex}
+                </h1>
+                <p className="text-xs text-on-surface-subtle">
+                  Department: <strong>{patient.department}</strong> · Chief
+                  Complaint: {patient.chiefComplaint}
                 </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="h-9 px-3.5 rounded-lg border border-outline bg-surface text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-surface-subtle"
+                >
+                  <Printer className="w-3.5 h-3.5 text-primary" />
+                  Print / PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowLabModal(true)}
+                  className="h-9 px-4 rounded-lg bg-primary text-white text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-95"
+                >
+                  <FlaskConical className="w-3.5 h-3.5" />
+                  Order Lab Test
+                </button>
+                {patient.status !== 'DISCHARGED' && (
+                  <button
+                    type="button"
+                    onClick={handleDischarge}
+                    className="h-9 px-4 rounded-lg border border-outline bg-surface text-xs font-semibold hover:bg-surface-subtle"
+                  >
+                    Discharge Patient
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {patient.allergies && patient.allergies.length > 0 && (
+              <div
+                className={`p-3 rounded-lg border flex items-center gap-2 text-xs font-semibold ${
+                  highAllergy
+                    ? 'bg-critical-tint border-critical text-critical'
+                    : 'bg-warning-tint border-warning text-warning'
+                }`}
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>
+                  Allergies:{' '}
+                  {patient.allergies
+                    .map(
+                      (a) =>
+                        `${a.substance}${a.reaction ? ` (${a.reaction})` : ''}`
+                    )
+                    .join(', ')}
+                </span>
+              </div>
+            )}
+          </section>
+
+          {/* Clinical Documentation Form */}
+          <section className="bg-surface border border-outline rounded-xl p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <FileText className="w-4 h-4 text-primary" />
+                <h2 className="font-heading text-sm font-bold">
+                  Clinical Documentation (History, Diagnosis &amp; Plan)
+                </h2>
+              </div>
+              {savedNoteMsg && (
+                <span className="text-xs font-semibold text-on-success-tint bg-success-tint px-2.5 py-1 rounded-full">
+                  {savedNoteMsg}
+                </span>
               )}
             </div>
+
+            <form
+              onSubmit={handleSaveClinicalNote}
+              className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs"
+            >
+              <div className="md:col-span-2">
+                <label className="block font-semibold mb-1">
+                  History of Presenting Illness
+                </label>
+                <textarea
+                  rows={3}
+                  value={history}
+                  onChange={(e) => setHistory(e.target.value)}
+                  placeholder="Onset, duration, progression, associated symptoms..."
+                  className="w-full p-2.5 rounded-lg border border-outline bg-surface-canvas"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold mb-1">
+                  Past Medical History
+                </label>
+                <textarea
+                  rows={2}
+                  value={medicalHistory}
+                  onChange={(e) => setMedicalHistory(e.target.value)}
+                  placeholder="Chronic illnesses, surgeries, hospitalizations..."
+                  className="w-full p-2.5 rounded-lg border border-outline bg-surface-canvas"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold mb-1">
+                  Family History
+                </label>
+                <textarea
+                  rows={2}
+                  value={familyHistory}
+                  onChange={(e) => setFamilyHistory(e.target.value)}
+                  placeholder="Relevant hereditary or familial conditions..."
+                  className="w-full p-2.5 rounded-lg border border-outline bg-surface-canvas"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold mb-1">
+                  Working Diagnosis
+                </label>
+                <input
+                  type="text"
+                  value={diagnosis}
+                  onChange={(e) => setDiagnosis(e.target.value)}
+                  placeholder="e.g., Acute appendicitis"
+                  className="w-full h-10 px-3 rounded-lg border border-outline bg-surface-canvas"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold mb-1">
+                  Final Diagnosis
+                </label>
+                <input
+                  type="text"
+                  value={finalDiagnosis}
+                  onChange={(e) => setFinalDiagnosis(e.target.value)}
+                  placeholder="Confirmed diagnosis..."
+                  className="w-full h-10 px-3 rounded-lg border border-outline bg-surface-canvas"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold mb-1">
+                  Management Plan
+                </label>
+                <textarea
+                  rows={3}
+                  value={managementPlan}
+                  onChange={(e) => setManagementPlan(e.target.value)}
+                  placeholder="Investigations, procedures, monitoring, follow-up..."
+                  className="w-full p-2.5 rounded-lg border border-outline bg-surface-canvas"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold mb-1">Medications</label>
+                <textarea
+                  rows={3}
+                  value={medications}
+                  onChange={(e) => setMedications(e.target.value)}
+                  placeholder="Drug name, dose, route, frequency, duration..."
+                  className="w-full p-2.5 rounded-lg border border-outline bg-surface-canvas"
+                />
+              </div>
+
+              <div className="md:col-span-2 flex justify-end">
+                <button
+                  type="submit"
+                  className="h-9 px-5 rounded-lg bg-primary text-white font-semibold hover:opacity-95"
+                >
+                  Save Clinical Note
+                </button>
+              </div>
+            </form>
+          </section>
+
+          {/* Vitals & NEWS2 History */}
+          <section className="bg-surface border border-outline rounded-xl p-5 space-y-3">
+            <div className="flex items-center gap-2">
+              <Activity className="w-4 h-4 text-primary" />
+              <h2 className="font-heading text-sm font-bold">
+                Vitals &amp; NEWS2 History ({vitals.length})
+              </h2>
+            </div>
+
+            {vitals.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-surface-subtle border-b border-outline text-[11px] font-bold uppercase text-on-surface-muted">
+                      <th className="py-2 px-3">Recorded</th>
+                      <th className="py-2 px-3">RR</th>
+                      <th className="py-2 px-3">SpO2</th>
+                      <th className="py-2 px-3">BP</th>
+                      <th className="py-2 px-3">HR</th>
+                      <th className="py-2 px-3">Temp</th>
+                      <th className="py-2 px-3">AVPU</th>
+                      <th className="py-2 px-3">NEWS2</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-outline font-mono">
+                    {vitals.map((v) => (
+                      <tr key={v.id}>
+                        <td className="py-2 px-3">
+                          {new Date(v.recordedAt).toLocaleString()}
+                        </td>
+                        <td className="py-2 px-3">{v.rr}</td>
+                        <td className="py-2 px-3">{v.spo2}%</td>
+                        <td className="py-2 px-3">{v.sbp}</td>
+                        <td className="py-2 px-3">{v.hr}</td>
+                        <td className="py-2 px-3">{v.temp}°C</td>
+                        <td className="py-2 px-3">{v.avpu}</td>
+                        <td className="py-2 px-3 font-bold">{v.news2}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="text-xs text-on-surface-muted">
+                No vitals recorded yet.
+              </p>
+            )}
           </section>
 
           {/* Lab Orders */}
-          <section className="bg-surface border border-outline rounded-xl overflow-hidden">
-            <div className="px-4 py-3 bg-surface-subtle border-b border-outline flex items-center gap-2 text-xs font-bold">
+          <section className="bg-surface border border-outline rounded-xl p-5 space-y-3">
+            <div className="flex items-center gap-2">
               <ClipboardList className="w-4 h-4 text-primary" />
-              Lab Orders ({labOrders.length})
+              <h2 className="font-heading text-sm font-bold">
+                Lab Orders ({labOrders.length})
+              </h2>
             </div>
-            <div className="divide-y divide-outline">
-              {labOrders.map((o) => (
-                <div key={o.id} className="p-4 text-xs space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono font-semibold text-primary">
-                      {o.accession}
-                    </span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-surface-subtle">
-                      {o.status}
-                    </span>
-                  </div>
-                  <p className="font-semibold text-sm">{o.testName}</p>
-                  <p className="text-on-surface-subtle">
-                    {o.division} · {o.tubeType}
-                    {o.resultValue ? ` · Result: ${o.resultValue}` : ''}
-                  </p>
-                </div>
-              ))}
-              {labOrders.length === 0 && (
-                <p className="p-6 text-xs text-on-surface-muted text-center">
-                  No lab orders yet.
-                </p>
-              )}
-            </div>
+
+            {labOrders.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-surface-subtle border-b border-outline text-[11px] font-bold uppercase text-on-surface-muted">
+                      <th className="py-2 px-3">Accession</th>
+                      <th className="py-2 px-3">Test</th>
+                      <th className="py-2 px-3">Division</th>
+                      <th className="py-2 px-3">Status</th>
+                      <th className="py-2 px-3">Result</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-outline">
+                    {labOrders.map((o) => (
+                      <tr key={o.id}>
+                        <td className="py-2 px-3 font-mono text-primary font-semibold">
+                          {o.accession}
+                        </td>
+                        <td className="py-2 px-3 font-semibold">{o.testName}</td>
+                        <td className="py-2 px-3">{o.division}</td>
+                        <td className="py-2 px-3">{o.status}</td>
+                        <td className="py-2 px-3">
+                          {o.resultValue || o.rejectReason || 'Pending'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="text-xs text-on-surface-muted">
+                No lab orders yet.
+              </p>
+            )}
           </section>
-        </div>
 
-        {/* Doctor Comments Panel */}
-        <CommentsPanel
-          patientId={patient.id}
-          role="DOCTOR"
-          authorName={user?.fullName || patient.attendingDoctor || 'Doctor'}
-          title="Doctor Comments / Additional Notes"
-        />
-      </main>
+          {/* Comments Panel */}
+          <CommentsPanel
+            patientId={patient.id}
+            role="DOCTOR"
+            authorName={user?.fullName || 'Doctor'}
+            title="Clinical Comments & Handover Notes"
+          />
+        </main>
 
-      {showLabModal && (
-        <LabOrderEntryModal
-          patient={patient}
-          onClose={() => setShowLabModal(false)}
-          orderedBy={user?.fullName || patient.attendingDoctor || 'Doctor'}
-        />
-      )}
-    </div>
+        {showLabModal && (
+          <LabOrderEntryModal
+            patient={patient}
+            onClose={() => setShowLabModal(false)}
+            orderedBy={user?.fullName || patient.attendingDoctor || 'Doctor'}
+          />
+        )}
+      </div>
+
+      {/* Dedicated Clean Print / PDF Report (hidden on screen, shown on print) */}
+      <PatientPrintReport
+        patient={patient}
+        hospital={user?.hospital || 'Clinical Facility'}
+        note={existingNote}
+        vitals={vitals}
+        labOrders={labOrders}
+        comments={comments}
+        printedBy={user?.fullName || patient.attendingDoctor || 'Doctor'}
+      />
+    </>
   );
 }
 
 export default function PatientChartPage() {
   return (
-    <RoleGuard allowed={['DOCTOR']}>
+    <RoleGuard allowed={['DOCTOR', 'NURSE']}>
       <Suspense
         fallback={
-          <div className="p-6 text-sm text-on-surface-subtle">
-            Loading patient chart...
+          <div className="min-h-screen bg-surface-canvas flex items-center justify-center p-6">
+            <p className="text-sm text-on-surface-muted">Loading chart...</p>
           </div>
         }
       >
